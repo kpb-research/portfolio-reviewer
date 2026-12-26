@@ -97,10 +97,10 @@ class Integrity(unittest.TestCase):
 
     def test_exact_tree_and_mapped_bytes(self):
         sources = verify_sources()
-        self.assertEqual(len(sources), 8)
+        self.assertEqual(len(sources), 10)
         self.assertEqual([sum(s[key] for s in sources.values())
                           for key in ["files","checksumRows","rangeHashes","blobIds"]],
-                         [126,102,99,15])
+                         [181,155,99,15])
 
     def test_changed_or_missing_browser_assets(self):
         from desk.core import build_id
@@ -302,6 +302,18 @@ class LocalServer(unittest.TestCase):
                      "/original/studio/../../review.py", "/original/trading/review.py", "/.git/config"]:
             self.assertEqual(self.send(path)[0], 404)
 
+    def test_load_editor_input_strictly_without_running_source(self):
+        with patch("desk.server.run") as invoke_mock:
+            for lane in LANES:
+                raw = canonical(defaults(lane))
+                status, response = self.send("/api/inputs/" + lane, raw)
+                self.assertEqual(status, 200)
+                self.assertEqual(decode(response), {"lane":lane, "inputs":defaults(lane)})
+            for body in (b'{"scope":"full","scope":"first"}', canonical(defaults("buyer")),
+                         canonical(defaults("ledger") | {"posting":"-5.708"}), b" " * 16385):
+                self.assertEqual(self.send("/api/inputs/ledger",body)[0],422)
+            invoke_mock.assert_not_called()
+
     def test_no_execution_on_bad_http(self):
         for body in (b'{"lane":"buyer","lane":"applicant","inputs":{}}', b'[]', b'{"bad":true}',
                      b" " * 16385, b'{"lane":"quant","inputs":{}}'):
@@ -335,6 +347,58 @@ class LocalServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(self.send("/api/reopen",body),(200,body))
         self.assertEqual(self.send("/api/reopen",body.replace(b"REVIEW_REQUIRED", b"APPROVED"))[0],422)
+
+
+class Ledger(unittest.TestCase):
+    def test_strict_cash_and_scope(self):
+        for override in ({"scope":"all"}, {"coverage":"inferred"}, {"posting":"0.00"},
+                         {"posting":"-0.00"}, {"posting":-23}, {"posting":"-499.501"},
+                         {"closing":None}, {"f2Units":True}, {"f1Entry":"1e2"},
+                         {"opening":"01.00"}, {"currency":"EUR"}, {"account":"B"}):
+            with self.subTest(override=override), self.assertRaises(Refused):
+                validate("ledger", defaults("ledger") | override)
+
+    def test_invalid_funding_refuses_archive(self):
+        for override in ({"posting":"-20000.00"}, {"opening":"1.00"}, {"f3Entry":"0.00"}):
+            with self.assertRaises(Refused):
+                invoke("ledger", defaults("ledger") | override)
+
+    def test_scope_is_independent_of_cash(self):
+        base = defaults("ledger") | {"f1Exit":"57.03","posting":"-778.05"}
+        full, a = invoke("ledger", base)
+        narrow, b = invoke("ledger", base | {"scope":"first"})
+        self.assertEqual(full["period"]["full"]["net_cents"],48405)
+        self.assertEqual(narrow["selection"]["net_cents"],42105)
+        self.assertIsNone(narrow["selection"]["pf"])
+        self.assertEqual(full["period"],narrow["period"])
+        self.assertNotEqual(full["receipt"]["revision"],narrow["receipt"]["revision"])
+        for file in ("review.zip","ledger.json","replay.json","pin.txt","withdrawal.pdf"):
+            self.assertEqual(a[file],b[file])
+        self.assertNotEqual(a["inputs.json"],b["inputs.json"])
+        opened, files = invoke("ledger",base | {"scope":"first","coverage":"partial"})
+        self.assertEqual(set(files),{"calculation.json","inputs.json","ledger.json"})
+        self.assertEqual(opened["selection"],narrow["selection"])
+        self.assertEqual(opened["period"]["trades"],full["period"]["trades"])
+        self.assertIsNone(opened["period"]["flow_cents"])
+        self.assertEqual(opened["period"]["observation_cents"],-77805)
+
+    def test_resealed_receipt_swap_fails_fresh_replay(self):
+        a = run("ledger",defaults("ledger"))
+        b = run("ledger",defaults("ledger") | {"posting":"-799.02","closing":"9010.98"})
+        for name in ("review.zip","replay.json","withdrawal.pdf","pin.txt"):
+            a["artifacts"][name] = b["artifacts"][name]
+        with self.assertRaisesRegex(Refused,"Artifacts differ"):
+            reopen(reseal(a))
+
+    def test_consistent_reclassification_with_no_observation(self):
+        base = defaults("ledger") | {"posting":None}
+        known, files = invoke("ledger",base)
+        unknown, _ = invoke("ledger",base | {"coverage":"partial"})
+        self.assertEqual(known["period"]["residual_cents"],-77700)
+        self.assertEqual(known["period"]["flow_cents"],0)
+        self.assertIsNone(unknown["period"]["flow_cents"])
+        self.assertIsNone(unknown["period"]["residual_cents"])
+        self.assertNotIn("review.zip",files)
 
 
 class Evidence(unittest.TestCase):
@@ -393,6 +457,49 @@ class Evidence(unittest.TestCase):
         records["gain"]["result"]["entry"]["unit"] += 1
         with self.assertRaisesRegex(Refused,"unexpected change"):
             assess(plan_data, records)
+
+
+class CurrentPublic(unittest.TestCase):
+    def first(self, lane, **changes):
+        packet = run(lane, defaults(lane) | changes)
+        self.assertEqual(reopen(pretty(packet)), packet)
+        return packet["result"], decode(next(iter(unpack(packet).values())))
+
+    def test_whole_instruction(self):
+        words = "For offer B, I need RAM at least 31 GB"
+        for suffix, status, minimum in [("", "APPLIED", 31), (". Cancel that request.", "HELD", 8)]:
+            result, file = self.first("buyer", words=words + suffix, quote="RAM at least 31 GB", amount=31)
+            self.assertEqual(file["input"]["words"], words + suffix)
+            self.assertEqual(file["proposal"], result["proposal"])
+            self.assertEqual(file["proposal"]["status"], status)
+            a, b = file["proposal"]["offers"]
+            self.assertEqual([o["minimum_ram_gb_after"] for o in (a, b)], [8, minimum])
+            self.assertEqual([o["reported_ram_gb"] for o in (a, b)], [12, 24])
+            self.assertEqual([a["eligible_after"], b["eligible_after"]], [True, minimum == 8])
+            self.assertIsNone(file["quote"]["other_required"])
+            self.assertEqual(file["quote"]["quoted_total"], 7120)
+
+    def test_opposing_cash(self):
+        for fee, debt, net, gap, left, status in [
+            (480, 1320, 6830, 200, 2330, "FUNDING_SHORTFALL"),
+            (80, 3990, 7230, -200, -340, "MONTHLY_SHORTFALL")]:
+            result, file = self.first("applicant", fee=fee, debt=debt)
+            review = file["review"]
+            self.assertEqual(result["review"], review)
+            self.assertEqual(result["staleFee"], "STALE_REVIEWER_REVISION")
+            self.assertEqual((review["status"], review["credit_approval"]), (status, "NOT_EVALUATED"))
+            a = review["arithmetic"]
+            self.assertEqual([a[k + "_idr"] for k in ("net_cash_after_upfront_fees",
+                "cash_gap_after_upfront_fees", "monthly_cash_after_stated_costs",
+                "monthly_income", "monthly_living_costs", "quoted_monthly_payment",
+                "quoted_principal", "cash_needed")], [net, gap, left, 8370, 3140, 1580, 7310, 7030])
+
+    def test_blank(self):
+        with self.assertRaises(Refused):
+            run("applicant", defaults("applicant") | {"fee": None})
+        _, file = self.first("applicant", debt=None)
+        self.assertEqual(file["review"]["status"], "REVIEW_REQUIRED")
+        self.assertEqual(file["review"]["arithmetic"], {})
 
 
 if __name__ == "__main__":

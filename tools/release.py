@@ -25,27 +25,32 @@ def freeze():
 def package(dest):
     require(not git("status", "--porcelain", "--untracked-files=all"), "Package a clean checkout.")
     prefix = git("rev-parse", "--show-prefix").decode().strip()
-    require(prefix == "harness/", "Expected the isolated showcase checkout")
+    require(prefix == "", "Run inside the independent portfolio-reviewer checkout")
     files = runtime_files()
     extras = {".gitignore", "README.md", "tests/test_harness.py", "tests/browser.py",
               "RUNTIME.sha256", "tools/release.py"}
-    allowed = set(files) | extras
+    allowed = set(files) | extras | {"RELEASE.json"}
     paths = {p.decode() for p in git("ls-files", "-z", "--", ".").split(b"\0") if p}
     require(paths == allowed, f"Unreviewed package inventory: {paths ^ allowed}")
     commit = git("rev-parse", "HEAD").decode().strip()
     tree = git("rev-parse", "HEAD^{tree}").decode().strip()
-    base = pins()["showcase"]
-    require(not git("diff", "--name-only", base["commit"], "HEAD", "--", ":/", ":(exclude,top)harness/**"),
-            "Candidate has changes outside harness/")
-    identity = {"format":"kpb.portfolio-release/1", "commit":commit, "tree":tree, "base":base,
+    base = pins()["portfolio-reviewer"]
+    git("merge-base", "--is-ancestor", base["commit"], commit)
+    for frozen in ("RELEASE.json", "contracts/main.txt", "contracts/evidence.json",
+                   "contracts/independent.json", "contracts/MAPPING.md", "contracts/ACCEPTANCE.md"):
+        require(not git("diff", "--name-only", base["commit"], commit, "--", frozen),
+                "Published baseline changed: " + frozen)
+    identity = {"format":"kpb.portfolio-release/2", "commit":commit, "tree":tree, "base":base,
                 "harnessSha256":build_id(), "publicSourcesIncluded":False}
     stamp = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
     contents = {name:git("show", commit + ":" + prefix + name) for name in sorted(paths)}
     for name, raw in contents.items():
         require(raw == read(ROOT / name), f"Working file differs from Git: {name}")
+    contents["BASE_RELEASE.json"] = contents.pop("RELEASE.json")
+    identity["pins"] = pins()
     identity["files"] = {name:sha(raw) for name, raw in contents.items()}
     contents["RELEASE.json"] = pretty(identity)
-    folder = "KPB-Portfolio-Reviewer/"
+    folder = "KPB-Reviewer-Leap/"
     with ZipFile(dest, "x", compression=ZIP_DEFLATED) as out:
         for name, raw in sorted(contents.items()):
             info = ZipInfo(folder + name, stamp.timetuple()[:6])

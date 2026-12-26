@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {"id":"orchid", "lane":"ledger", "expect":{
+      "period.trades.0.net_cents":42000, "period.trades.1.net_cents":-8500, "period.trades.2.net_cents":14800,
+      "period.full.net_cents":48300, "period.full.pf":"568/85", "period.change_cents":-29400, "period.flow_cents":-77700,
+      "period.residual_cents":0, "period.status":"MATCH", "selection.count":3, "receipt.packet":"withdrawal-R1",
+      "receipt.cases.unclassified":"UNKNOWN", "receipt.cases.missing":"UNKNOWN"}},
+    {"id":"orchid-open", "lane":"ledger", "set":{"coverage":"partial"}, "expect":{
+      "period.status":"UNKNOWN","period.reasons":["FLOW_COVERAGE"], "period.observation_cents":-77700,
+      "period.flow_cents":null, "period.residual_cents":null, "period.explained_cents":null, "receipt":null}},
+    {"id":"orchid-scope", "lane":"ledger", "set":{"scope":"first"}, "expect":{
+      "selection.count":1, "selection.net_cents":42000, "selection.pf":null, "receipt.packet":"withdrawal-R2"}},
+    {"id":"orchid-both", "lane":"ledger", "set":{"scope":"first","coverage":"partial"}, "expect":{
+      "period.status":"UNKNOWN", "selection.net_cents":42000, "period.full.net_cents":48300,"receipt":null}},
+    {"id":"orchid-gap", "lane":"ledger", "set":{"posting":"-776.00"}, "expect":{
+      "period.residual_cents":-100, "period.status":"UNEXPLAINED","receipt":null}},
+    {"id":"orchid-missing", "lane":"ledger", "set":{"opening":null}, "expect":{
+      "period.change_cents":null,"period.residual_cents":null,"period.reasons":["BALANCE_ENDPOINTS"],"period.return_pct":null,"receipt":null}},
+    {"id":"orchid-none", "lane":"ledger", "set":{"posting":null,"closing":"9810.00"}, "expect":{
+      "period.observation_cents":null,"period.flow_cents":0,"period.residual_cents":0,"period.status":"MATCH","receipt":null}},
+    {"id":"orchid-blind", "lane":"ledger", "set":{"posting":null,"closing":"9810.00","coverage":"partial"}, "expect":{
+      "period.observation_cents":null,"period.flow_cents":null,"period.residual_cents":null,"period.status":"UNKNOWN","receipt":null}},
+    {"id":"orchid-fill", "lane":"ledger", "set":{"f2Exit":"31.01"}, "expect":{
+      "period.full.net_cents":48317,"period.trades.1.net_cents":-8483,"period.residual_cents":-17,"receipt":null}},
+    {"id":"northwind", "lane":"outcome", "set":{"initial":47,"other":26,"corrected":54,"limit":79,"note":"Keep cutter K-884 with Jules"}, "expect":{
+      "before.total":73, "after.total":80, "blocks.staleApproval":409, "blocks.revokedGrant":403,"wordReadback.revision":5}},
+    {"id":"northwind-fit", "lane":"outcome", "set":{"initial":47,"other":26,"corrected":53,"limit":79,"note":"Keep cutter K-884 with Jules"}, "expect":{
+      "before.total":73, "after.total":79,"blocks.reusedApproval":409,"wordReadback.revision":5}},
+    {"id":"residual-even", "lane":"applicant", "set":{"income":11429,"living":4528,"debt":1637,"payment":5264},
+      "expect":{"review.arithmetic.monthly_cash_after_stated_costs_idr":0}},
+    {"id":"residual-short", "lane":"applicant", "set":{"income":11429,"living":4528,"debt":1637,"payment":5273},
+      "expect":{"review.arithmetic.monthly_cash_after_stated_costs_idr":-9}},
+    {"id":"residual-unproven", "lane":"applicant", "set":{"income":11429,"living":4528,"debt":null,"payment":5273},
+      "expect":{"review.arithmetic":{},"review.status":"REVIEW_REQUIRED"}}
+  ],
+  "preserve": [
+    ["orchid","orchid-open",["period.full","period.trades","period.fills_sha256","period.change_cents","period.return_pct","period.observation_cents","selection"]],
+    ["orchid","orchid-scope",["period","receipt.archive","receipt.cases"]],
+    ["orchid-open","orchid-both",["period"]],
+    ["orchid-scope","orchid-both",["selection","period.trades","period.full"]],
+    ["orchid","orchid-gap",["period.full","period.trades","period.change_cents","period.closing_cents"]],
+    ["orchid","orchid-missing",["period.full","period.flow_cents","period.trades"]],
+    ["orchid-none","orchid-blind",["period.full","period.trades","period.change_cents"]],
+    ["orchid","orchid-fill",["period.trades.0","period.trades.2","period.flow_cents","period.closing_cents"]],
+    ["northwind","northwind-fit",["before","after.rows.1","after.rows.2","note"]],
+    ["residual-even","residual-short",["review.arithmetic.funding_received_idr","review.arithmetic.monthly_income_idr"]]
+  ]
+}

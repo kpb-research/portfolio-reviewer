@@ -14,10 +14,21 @@ from .runner import BRIDGES, run, save, unpack, verify_folder
 PLAN_DIGEST = "4d89afab604a2a2ecffc067d8776da61c50670c57a657100519c720390324861"
 
 
+LEAP_DIGEST = "370d41b3862ab3fec7128cb28fb12942499160d6b6a25bd67ce17da61a6769e9"
+
+
 def plan():
     data = read(CONTRACTS / "evidence.json")
     require(sha(data) == PLAN_DIGEST, "Smoke plan changed.")
-    return decode(data)
+    supplement = read(CONTRACTS / "leap.json")
+    require(sha(supplement) == LEAP_DIGEST, "Integration smoke plan changed.")
+    contract, delta = decode(data), decode(supplement)
+    for key in ("cases", "preserve"):
+        contract[key].extend(delta[key])
+    ids = [case["id"] for case in contract["cases"]]
+    require(len(ids) == len(set(ids)) == 57, "Incomplete or duplicate case set")
+    contract["format"] = "kpb.smoke/2"
+    return contract
 
 
 def source(lane):
@@ -28,8 +39,8 @@ def regressions():
     """Use upstream runners unmodified. Require their successful exit and test counts."""
     results = {}
     suites = {
-        "buyer": (28, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
-        "applicant": (12, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
+        "buyer": (31, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
+        "applicant": (18, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
         "sme": (12, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
         "receipt": (8, ["continuation"], ["-m", "unittest", "-v", "test_update", "test_cli"]),
         "trading": (14, [], ["-I", "test_review.py"]),
@@ -42,6 +53,19 @@ def regressions():
                 f"Unexpected {lane} regression summary")
         results[lane] = {"tests": count, "command": "python3 " + " ".join(cmd[1:]),
                          "cwd": "/".join(path) or "."}
+    for script, count in (("test_verify.py", 10), ("test_reviewer.py", 12)):
+        result = process([*PYTHON, script], cwd=source("ledger"), timeout=90)
+        require(re.search(rf"^Ran {count} tests in .+\s+OK\s*$", result.stderr.decode(), re.M),
+                "Unexpected ledger test summary")
+        results["ledger/" + script] = {"command": "python3 -ISB " + script, "tests": count}
+    checks = decode(process([*PYTHON, "reviewer.py", "controls"], cwd=source("ledger")).stdout)
+    same([c["outcome"] for c in checks], [
+        "INVALID_ARCHIVE", "PACKAGE_HASH", "MISSING_SOURCE", "SOURCE_MISMATCH", "RESOURCE_MISMATCH",
+        "EVIDENCE_MISMATCH", "UNSUPPORTED_SCOPE", "SELECTION_MISMATCH", "LEDGER_MISMATCH", "UNKNOWN (null)"
+    ], "Ledger refusals changed")
+    require(all(c["exit"] == 2 and c["stdout_bytes"] == 0 for c in checks[:-1])
+            and checks[-1]["exit"] == 0, "Ledger refusal produced a result")
+    results["ledgerControls"] = {"command": "python3 -ISB reviewer.py controls", "checks": checks}
     p = process([node(), "--test", "--test-reporter=tap", "test_studio.mjs"], cwd=source("studio"))
     for name, value in {"tests": 7, "pass": 7, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0}.items():
         require(f"# {name} {value}" in p.stdout.decode().splitlines(), f"Studio {name} changed")
@@ -119,7 +143,7 @@ def reconstruct(folder, contract):
     upstream = regressions()
     return {"format": contract["format"], "verdict": "PASS_SCOPED",
             "scope": "Public source exercises and harness replay on synthetic inputs only",
-            "runtime": runtime(), "harness": build_id(), "contract": PLAN_DIGEST,
+            "runtime": runtime(), "harness": build_id(), "contract": PLAN_DIGEST, "integrationContract": LEAP_DIGEST,
             "sources": verify_sources(), "publishedRegressions": upstream,
             "additionalSourceControls": controls, "cases": observations, "preserved": contract["preserve"]}
 
@@ -158,6 +182,8 @@ def verify(folder):
     raw = read(folder / "manifest.json")
     recorded = decode(raw)
     require(recorded["verdict"] == "PASS_SCOPED", "Wrong verdict.")
+    same(recorded["contract"], PLAN_DIGEST, "Base contract changed.")
+    same(recorded["integrationContract"], LEAP_DIGEST, "Integration contract changed.")
     same(recorded["runtime"], runtime(), "Runtime changed.")
     same(recorded["sources"], verify_sources(), "Source evidence changed.")
     same(recorded["harness"], build_id(), "Harness changed.")

@@ -1,4 +1,4 @@
-import {get, make, link, icon, empty, primary, renderFacts} from './display.js';
+import {get, make, link, icon, empty, primary, renderFacts, viewsTitle} from './display.js';
 
 let catalog;
 let lane;
@@ -7,6 +7,31 @@ let sequence = 0;
 const drafts = new Map();
 const latest = new Map();
 const urls = [];
+const recent = [];
+const ledgerCases = {
+  full:{}, open:{coverage:'partial'}, gap:{posting:'-776.00'},
+  absent:{posting:null,closing:'9810.00'}, missing:{opening:null}
+};
+function obsolete() {
+  ++sequence;
+  lock(false);
+  retire();
+}
+function remember(packet,raw) {
+  const earlier = recent.findIndex(item => item.packet.revision === packet.revision);
+  if (earlier !== -1) recent.splice(earlier,1);
+  recent.unshift({packet,raw});
+  recent.splice(12);
+  latest.set(packet.lane,{packet,raw});
+}
+function recovery(label = 'Reopen last verified run') {
+  const item = latest.get(lane.key);
+  if (!item) return;
+  const button = make('button',label + ' · ' + item.packet.revision.slice(0,8),'text-button restore');
+  button.onclick = () => submit(true,new Blob([item.raw]));
+  get('result').append(button);
+}
+
 const digits = n => String(n).padStart(2, '0');
 const source = key => catalog.sources[key];
 
@@ -23,6 +48,8 @@ function status(text, state = '') {
   get('status').dataset.state = state;
 }
 function retire() {
+  if (get('dialog').open) get('dialog').close();
+  get('modal-content').replaceChildren();
   current = null;
   get('variation').hidden = true;
   get('variation').onclick = null;
@@ -44,21 +71,35 @@ function idle(dirty = false) {
     restore.onclick = () => submit(true, new Blob([last.raw]));
     get('empty-copy').after(restore);
   }
+  if (dirty && last) recovery('Restore verified inputs');
   status(dirty ? 'Edited' : last ? 'Retained inputs' : 'Not run');
 }
 function lock(busy) {
   get('form').setAttribute('aria-busy', busy);
-  get('fields').disabled = get('reset').disabled = get('run').disabled = get('open-file').disabled = busy;
+  // Keep the draft editable while a slow response is in flight.
+  get('run').disabled = busy;
+  get('open-file').disabled = false;
   get('run').replaceChildren(busy ? 'Working…' : lane.action, icon('arrow'));
 }
 
 function fillFields(values) {
   const entries = Object.entries(lane.fields);
+  const ledger = lane.key === 'ledger';
+  get('presets').hidden = !ledger;
+  get('fields').classList.toggle('ledger',ledger);
   get('fields').replaceChildren();
+  if (ledger) {
+    const match = Object.entries(ledgerCases).find(([,changes]) =>
+      entries.every(([k,s]) => (values && Object.hasOwn(values,k) ? values[k] : s.value) ===
+        (Object.hasOwn(changes,k) ? changes[k] : s.value)));
+    get('example').value = match?.[0] || 'custom';
+  }
   for (const [key,spec] of entries) {
-    const wide = spec.type === 'text' && (spec.max >= 100 || key === 'quote');
+    const trade = ledger && /^f[123]/.test(key);
+    const wide = key === 'scope' || spec.type === 'text' && (spec.max >= 100 || key === 'quote');
     const label = make('label', undefined, 'field' + (wide ? ' wide' : ''));
-    const caption = make('span', spec.label);
+    const caption = make('span',spec.label);
+    if (trade) label.classList.add('trade');
     const box = make('span', undefined, 'control');
     const input = make(spec.type === 'select' ? 'select' : 'input');
     input.id = 'input-' + key;
@@ -68,30 +109,34 @@ function fillFields(values) {
     if (spec.type === 'select') {
       for (const [val,txt] of Object.entries(spec.options)) input.add(new Option(txt,val));
     } else {
-      input.type = spec.type === 'money' ? 'text' : spec.type;
+      input.type = ['money','usd'].includes(spec.type) ? 'text' : spec.type;
       if (spec.type === 'number' || spec.type === 'date') {
         input.min = spec.min;
         input.max = spec.max;
         input.step = 1;
         if (spec.type === 'number') input.inputMode = 'numeric';
       } else {
-        input.maxLength = spec.max;
-        if (spec.type === 'money') {
+        // Do not let maxlength silently trim a pasted amount or owner instruction.
+        if (spec.type === 'usd') {
+          input.inputMode = spec.debit ? 'text' : 'decimal';
+          input.pattern = (spec.debit ? '-' : '') + '(0|[1-9][0-9]{0,7})\\.[0-9]{2}';
+          input.title = spec.debit ? 'Enter a negative amount such as -42.05, or leave blank.' : 'Use two decimal places, for example 53.00.';
+        } else if (spec.type === 'money') {
           input.inputMode = 'decimal';
           input.pattern = '(0|[1-9][0-9]{0,4})(\\.[0-9]{1,2})?';
           input.title = 'Use a dollar amount with at most two decimal places.';
         } else input.minLength = spec.min;
       }
       input.required = !spec.optional;
-      if (spec.optional) input.placeholder = 'Unknown';
+      if (spec.optional) input.placeholder = spec.debit ? 'None' : 'Unknown';
     }
     input.value = (values && Object.hasOwn(values,key) ? values[key] : spec.value) ?? '';
     box.append(input);
-    if (spec.unit) {
+    if (spec.unit && !trade) {
       box.classList.add('has-unit');
       if (spec.unit.length > 3) box.classList.add('long-unit');
       box.append(make('span', spec.unit, 'unit'));
-      input.setAttribute('aria-description',spec.unit + (spec.optional ? '. Blank means unknown.' : ''));
+      input.setAttribute('aria-description',spec.unit + (spec.debit ? '. Blank means no observed posting.' : spec.optional ? '. Blank means unknown.' : ''));
     }
     label.append(caption,box);
     get('fields').append(label);
@@ -100,6 +145,7 @@ function fillFields(values) {
 function readFields() {
   return Object.fromEntries(Object.entries(lane.fields).map(([key,spec]) => {
     const input = get('input-' + key);
+    if (spec.type === 'usd' && !input.value && spec.optional) return [key,null];
     if (spec.type !== 'number') return [key,input.value];
     if (!input.value && spec.optional && !input.validity.badInput) return [key,null];
     if (!/^(0|[1-9][0-9]*)$/.test(input.value)) throw Error('Use a whole number for ' + spec.label + '.');
@@ -147,16 +193,37 @@ function bindNavigation() {
     get('rail').append(a);
     get('mobile-menu').add(new Option(digits(i+1) + '  /  ' + l.title,l.key));
   });
-  get('mobile-menu').onchange = e => { location.hash = e.target.value; };
+  document.querySelector('.skip').onclick = e => {
+    e.preventDefault();
+    get('inputs').focus();
+  };
+  get('mobile-menu').onchange = e => { obsolete(); location.hash = e.target.value; };
+  for (const a of [...get('rail').children,get('next')]) {
+    a.addEventListener('click', e => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && a.hash !== '#' + lane.key) obsolete();
+    });
+  }
   window.addEventListener('hashchange', () => {
-    if (!catalog.lanes.some(l => '#' + l.key === location.hash) && location.hash) return;
+    if (!catalog.lanes.some(l => '#' + l.key === location.hash) && location.hash)
+      history.replaceState(null,'','#' + lane.key);
     selectLane(location.hash.slice(1));
     get('question').focus({preventScroll:true});
     window.scrollTo({top:0});
   });
 }
 
+// Opening another chooser is a new intent, even before the user selects a file.
+// Invalidate older replies now so they cannot close this dialog or move its focus.
+function yieldToChooser() {
+  if (get('form').getAttribute('aria-busy') !== 'true') return;
+  obsolete();
+  idle(drafts.has(lane.key));
+  get('empty-heading').textContent = 'Previous request set aside';
+  get('empty-copy').textContent = 'Your inputs are intact. Run them again or choose a saved revision.';
+  speak('Previous request set aside. Your inputs are intact.');
+}
 function modal(title, content) {
+  yieldToChooser();
   get('dialog-title').textContent = title;
   get('modal-content').replaceChildren(...content);
   get('dialog').showModal();
@@ -186,7 +253,10 @@ function sources(active) {
   const contents = [
     make('p','These public Git trees were checked locally against pinned main revisions. The links below open local files unless marked GitHub.'),
   ];
-  const list = [...catalog.lanes, {repo:'showcase', title:'Portfolio showcase',
+  const list = [...catalog.lanes, {repo:'portfolio-reviewer',title:'Published harness baseline',
+    source:'The unchanged lock in contracts/main.txt records the original eight revisions.',
+    limit:'Historical Outcome OS A · ' + catalog.historicalOutcome.commit + '. The active browser release is listed separately.'},
+    {repo:'showcase', title:'Portfolio showcase',
     source:'The public case index provides context. It has no executable runner or source manifest.',
     limit:'Quant is gated. Private web successors and source archives are outside this index.'}];
   for (const item of list.sort((a,b) => Number(b.key===active) - Number(a.key===active))) {
@@ -202,8 +272,12 @@ function sources(active) {
     const links = make('div', undefined, 'source-links');
     const doc = (path, name) => link(name, '/source/' + item.repo + '/' + path);
     links.append(doc('README.md','README'));
-    if (item.entry) links.append(doc(item.entry,'Runner source'),doc(item.manifest,'Provenance'),doc('SHA256SUMS','Checksums'));
-    else links.append(doc('REVIEW.md','Review guide'));
+    if (item.entry) {
+      links.append(doc(item.entry,'Runner source'),doc(item.manifest,'Provenance'));
+      if (item.key !== 'ledger') links.append(doc('SHA256SUMS','Checksums'));
+    } else if (item.repo === 'portfolio-reviewer') {
+      links.append(doc('RELEASE.json','Historical release'),doc('contracts/main.txt','Original pins'));
+    } else links.append(doc('REVIEW.md','Review guide'));
     links.append(link('GitHub ↗','https://github.com/' + pin.repository + '/tree/' + pin.commit));
     details.append(links);
     contents.push(details);
@@ -216,7 +290,7 @@ get('versions').onclick = () => sources(lane.key);
 get('scope-button').onclick = () => sources(lane.key);
 
 function validSelection(packet) {
-  if (packet !== current || packet.lane !== lane.key || !get('form').checkValidity()) return false;
+  if ((location.hash && location.hash !== '#' + packet.lane) || packet !== current || packet.lane !== lane.key || !get('form').checkValidity()) return false;
   try {
     const inputs = readFields();
     return Object.keys(inputs).every(k => inputs[k] === packet.inputs[k]);
@@ -231,6 +305,7 @@ function download(title, name, url, packet, classes = '') {
     if (!validSelection(packet)) {
       e.preventDefault();
       get('dialog').close();
+      if (packet !== current) return;
       idle(true);
       error('The selection changed. Run the current inputs before downloading.');
     }
@@ -258,6 +333,11 @@ function inspect(packet, downloads, binaries) {
       details.append(make('summary','Read the first Word file · r' + word.revision));
       details.append(make('p','Text extracted from word/document.xml. The work ID, revision, artifact hash and approved file digest matched.'));
       details.append(make('pre', word.paragraphs.join('\n')));
+    } else if (/\.(pdf|zip)$/.test(name)) {
+      details.append(make('summary','Binary file · ' + binaries[name].byteLength.toLocaleString('en-US') + ' bytes'));
+      details.append(make('p',name.endsWith('.zip') ?
+        'This archive contains all five packets. See replay.json and pin.txt for independent replay.' :
+        'Statement for the documented withdrawal. Check W1 on line 7 and balances on lines 8 and 9.'));
     } else {
       const raw = new TextDecoder('utf-8',{fatal:true}).decode(binaries[name]);
       details.append(make('summary',name.endsWith('.html') ? 'Read HTML source' : 'Read file'));
@@ -299,6 +379,10 @@ function offerVariation(packet) {
         ['other','','Withhold Juniper’s count'];
       break;
     }
+    case 'ledger':
+      change = v.coverage === 'complete' ? ['coverage','partial','Withhold cash classification'] :
+        ['coverage','complete','Mark coverage complete'];
+      break;
     case 'buyer':
       change = v.offer === v.target ? ['target',v.offer === 'A' ? 'B' : 'A','Switch the target'] :
         ['target',v.offer,'Match the selected offer'];
@@ -328,7 +412,7 @@ function offerVariation(packet) {
   const [key,value,caption] = change;
   const button = get('variation');
   button.hidden = false;
-  button.replaceChildren(icon('reset'),caption + ' and rerun');
+  button.replaceChildren(icon('reset-icon'),caption + ' and rerun');
   button.onclick = () => {
     if (!validSelection(packet)) return idle(true);
     const input = get('input-' + key);
@@ -344,17 +428,22 @@ function show({packet,binaries,raw}, reopened) {
   const downloads = {};
   for (const [name,bytes] of Object.entries(binaries)) {
     const type = name.endsWith('.docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' :
+      name.endsWith('.zip') ? 'application/zip' : name.endsWith('.pdf') ? 'application/pdf' :
       name.endsWith('.html') ? 'text/html' : name.endsWith('.json') ? 'application/json' : 'text/plain';
     downloads[name] = urlFor(bytes,type);
   }
   const prior = reopened ? null : latest.get(packet.lane)?.packet;
   const title = renderFacts(packet,prior,lane.fields);
-  latest.set(packet.lane,{packet,raw});
+  remember(packet,raw);
   offerVariation(packet);
   const actions = make('div',undefined,'actions');
   const [file,caption] = primary[packet.lane];
   if (downloads[file]) actions.append(download(caption,file,downloads[file],packet,'button secondary'));
   else if (downloads['refusal.txt']) actions.append(download('Refusal','refusal.txt',downloads['refusal.txt'],packet,'button secondary'));
+  if (packet.lane === 'ledger') {
+    const file = downloads['review.zip'] ? 'withdrawal.pdf' : 'calculation.json';
+    actions.append(download(downloads['review.zip'] ? 'Source PDF' : 'Calculation JSON',file,downloads[file],packet,'button secondary'));
+  }
   if (packet.lane === 'studio') {
     actions.append(download('Comparison JSON','comparison.json',downloads['comparison.json'],packet,'button secondary'));
   }
@@ -363,47 +452,88 @@ function show({packet,binaries,raw}, reopened) {
   details.type = 'button';
   details.append(icon('sheet'),'Inspect run & files',make('code',packet.revision.slice(0,9)));
   details.onclick = () => inspect(packet,downloads,binaries);
-  get('result').append(actions,details);
+  const inputs = download('CLI inputs','inputs.json',downloads['inputs.json'] ||
+    urlFor(JSON.stringify(packet.inputs,null,2) + '\n','application/json'),packet,'text-button export-input');
+  get('result').append(actions,details,inputs);
   status(reopened ? 'Reopened & verified' : 'Fresh run','complete');
   speak((reopened ? 'Reopened. ' : 'Run complete. ') + title);
   get('out-heading').focus({preventScroll:true});
   get('output').scrollIntoView({block:'nearest'});
 }
-async function submit(reopen, file) {
+async function hash(bytes) {
+  const result = await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(result), x => x.toString(16).padStart(2,'0')).join('');
+}
+const encode = text => new TextEncoder().encode(text);
+
+async function exchange(path, body) {
+  const requestId = crypto.randomUUID();
+  const res = await fetch(path, {method:'POST', headers:{
+    'Content-Type':'application/json', 'X-Review-Request':requestId}, body});
+  const bytes = await res.arrayBuffer();
+  const raw = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+  if (!res.ok) throw Error(JSON.parse(raw).error);
+  const [sent,received] = await Promise.all([hash(body),hash(bytes)]);
+  if (res.headers.get('X-Review-Request') !== requestId ||
+      res.headers.get('X-Request-SHA256') !== sent || res.headers.get('X-Result-SHA256') !== received ||
+      (path === '/api/reopen' && received !== sent))
+    throw Error('The response does not match this request. Check the file and try again.');
+  return raw;
+}
+
+async function submit(reopen, file, importing = false) {
   const ticket = ++sequence;
+  const active = lane.key;
   error();
   retire();
   lock(true);
   status('Checking…','busy');
-  get('result').append(make('p',reopen ? 'Reopening files and rerunning the source…' : 'Verifying source trees and running a fresh process…','description'));
+  const message = importing ? 'Checking editable inputs…' : reopen ?
+    'Reopening files and rerunning the source…' : 'Verifying sources and running a fresh process…';
+  get('result').append(make('p',message,'description'));
+  speak(message);
   try {
-    if (reopen && file.size > 1500000) throw Error('Choose an original .kpb.json under 1.5 MB.');
-    const body = reopen ? await file.arrayBuffer() : JSON.stringify({lane:lane.key,inputs:readFields()});
-    const res = await fetch(reopen ? '/api/reopen' : '/api/run', {
-      method:'POST',headers:{'Content-Type':'application/json'},body,
-    });
-    const raw = await res.text();
-    if (!res.ok) throw Error(JSON.parse(raw).error);
+    if (file && file.size > (importing ? 16384 : 1500000))
+      throw Error(importing ? 'Choose input JSON under 16 KB.' : 'Choose an original .kpb.json under 1.5 MB.');
+    const body = file ? await file.arrayBuffer() : encode(JSON.stringify({lane:active,inputs:readFields()}));
+    if (ticket !== sequence) return;
+    const raw = await exchange(importing ? '/api/inputs/' + active : reopen ? '/api/reopen' : '/api/run',body);
+    if (ticket !== sequence) return;
+    if (importing) {
+      const draft = JSON.parse(raw);
+      if (draft.lane !== active) throw Error('Wrong exercise for this draft.');
+      fillFields(draft.inputs);
+      drafts.set(active,draft.inputs);
+      idle(true);
+      get('run').focus();
+      speak('Inputs loaded. Review the draft and run it.');
+      return;
+    }
     const display = await presentation(raw);
     if (ticket !== sequence) return;
     const packet = display.packet;
     if (reopen) {
       history.replaceState(null,'','#' + packet.lane);
       selectLane(packet.lane,packet.inputs);
-    } else {
-      const now = readFields();
-      if (lane.key !== packet.lane || !Object.keys(now).every(k => now[k] === packet.inputs[k]))
-        throw Error('Inputs changed before the response arrived. Run the current inputs.');
     }
+    const now = readFields();
+    if (lane.key !== packet.lane || !Object.keys(now).every(k => now[k] === packet.inputs[k]))
+      throw Error('Inputs changed before the response arrived. Run the current inputs.');
     drafts.delete(packet.lane);
     show(display,reopen);
   } catch (err) {
     if (ticket !== sequence) return;
     retire();
     status('No download','error');
-    get('result').append(make('h3',reopen ? 'Record refused' : 'Run stopped','headline'),
+    const heading = importing ? 'Inputs refused' : reopen ? 'Record refused' : 'Run stopped';
+    get('result').append(make('h3',heading,'headline'),
       make('p',err.message || 'Check the local server and retry.','description'));
-    speak((reopen ? 'Record refused. ' : 'Run stopped. ') + err.message);
+    const back = make('button','Return to inputs','text-button restore');
+    back.onclick = () => get('fields').querySelector('input,select').focus();
+    get('result').append(back);
+    recovery();
+    speak(heading + '. ' + err.message);
+    get('out-heading').focus({preventScroll:true});
     get('output').scrollIntoView({block:'nearest'});
   } finally {
     if (ticket === sequence) lock(false);
@@ -414,14 +544,29 @@ get('form').onsubmit = event => {
   event.preventDefault();
   submit(false);
 };
-get('form').addEventListener('input', () => {
-  if (get('fields').disabled) return;
+function edited() {
+  const draft = Object.fromEntries(new FormData(get('form')));
+  const old = drafts.get(lane.key);
+  if (old && get('status').textContent === 'Edited' && !current) {
+    drafts.set(lane.key,draft);
+    return;
+  }
+  obsolete();
   error();
-  const dirty = drafts.has(lane.key);
-  drafts.set(lane.key,Object.fromEntries(new FormData(get('form'))));
-  if (!dirty || current) idle(true);
+  drafts.set(lane.key,draft);
+  idle(true);
+  speak('Draft changed. Run again before downloading.');
+}
+get('fields').addEventListener('input', () => {
+  get('example').value = 'custom';
+  edited();
 });
+get('example').onchange = e => {
+  fillFields(ledgerCases[e.target.value]);
+  edited();
+};
 get('reset').onclick = () => {
+  obsolete();
   drafts.delete(lane.key);
   latest.delete(lane.key);
   fillFields();
@@ -429,12 +574,31 @@ get('reset').onclick = () => {
   error();
   speak('Restored the fictional inputs.');
 };
-get('open-file').onclick = () => get('picker').click();
-get('picker').onchange = () => {
-  const file = get('picker').files[0];
-  get('picker').value = '';
-  if (file) submit(true,file);
+get('recent').onclick = () => {
+  const rows = [make('p','Reopen one of the last 12 runs in this tab. Each selection verifies the saved file again and replaces the draft for that exercise.')];
+  if (!recent.length) rows.push(make('p','No runs yet. Run any exercise to keep its revision here.'));
+  for (const {packet,raw} of recent) {
+    const item = catalog.lanes.find(l => l.key === packet.lane);
+    const button = make('button',undefined,'recent-item');
+    const title = viewsTitle(packet);
+    button.append(make('b',item.title),make('code',packet.revision.slice(0,12)),make('span',title));
+    button.onclick = () => submit(true,new Blob([raw]));
+    rows.push(button);
+  }
+  modal('Recent runs',rows);
 };
+for (const [button,picker,importing] of [['open-file','picker',false],['import','input-picker',true]]) {
+  get(button).onclick = () => {
+    yieldToChooser();
+    const key = lane.key;
+    get(picker).onchange = () => {
+      const file = get(picker).files[0];
+      get(picker).value = '';
+      if (file && key === lane.key) submit(!importing,file,importing);
+    };
+    get(picker).click();
+  };
+}
 window.addEventListener('pagehide', () => { sequence++; retire(); });
 window.addEventListener('pageshow', event => {
   if (event.persisted && lane) { lock(false); idle(true); }
@@ -446,7 +610,7 @@ async function boot() {
   if (!response.ok) throw Error(catalog.error);
   bindNavigation();
   selectLane(location.hash.slice(1));
-  get('versions').disabled = false;
+  get('versions').disabled = get('recent').disabled = false;
   get('picker').disabled = false;
   get('desk').hidden = false;
   get('boot').hidden = true;

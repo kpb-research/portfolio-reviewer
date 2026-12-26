@@ -298,3 +298,59 @@ details code {font-size:12px}
   .field>span:first-child {min-height:2.8em;display:flex;align-items:flex-end}
   .field.wide>span:first-child {min-height:0}
 }
+
+/* The ledger keeps its full-period basis visible beside the trade window. */
+#presets {display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pale);
+  padding:8px 10px 8px 14px;margin-bottom:18px;border-radius:9px;color:var(--blue-dark);font-size:13px;font-weight:600}
+#presets select {flex:1;max-width:69%;padding:7px 9px;min-height:38px;font-size:14px}
+.ledger {grid-template-columns:repeat(6,minmax(0,1fr));gap:13px 11px}
+.ledger .field:not(.wide) {grid-column:span 3}
+.ledger .field.trade {grid-column:span 2}
+.ledger .wide {border-block:1px solid var(--rule);padding:13px 0;margin:3px 0;
+  display:grid;grid-template-columns:1fr 1.6fr;align-items:center;gap:8px}
+.ledger .wide .control {margin:0}
+.ledger .trade input {padding-inline:9px}
+.ledger .control input {min-height:40px}
+.fills {display:flex;gap:7px;margin:7px 0 15px;flex-wrap:wrap}
+.fills span {flex:1;display:block;min-width:72px;color:var(--slate);font:12px var(--mono);padding:10px;
+  background:var(--white);border-radius:7px;border:1px solid #d5ddec}
+.fills b {display:block;color:var(--ink);margin-top:5px;font:600 15px var(--sans);overflow-wrap:anywhere}
+.facts .trade-window {border-top:2px solid #bbcaf2;margin-top:5px}
+.facts .trade-window dt,.trade-window dd {color:var(--blue-dark);font-weight:600}
+#import,.export-input {color:var(--blue-dark);margin:7px auto 0;font-size:13px}
+.export-input {margin-left:0}
+.recent-item {display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:14px;
+  width:100%;text-align:left;border-bottom:1px solid var(--rule);font-size:14px}
+.recent-item span {grid-column:1 / -1;color:var(--slate)}
+.recent-item code {font-size:12px;color:var(--blue)}
+.recent-item:hover {background:var(--pale)}
+#output h2:focus-visible,#inputs:focus-visible,#question:focus-visible {outline:2px solid var(--blue);outline-offset:4px}
+#output .restore {margin-inline:0;justify-content:flex-start}
+#result .restore {overflow-wrap:anywhere}
+@media(max-width:1020px) {
+  .tools {gap:12px}
+  .ledger .control input {padding-inline:8px}
+  .ledger .control.has-unit input {padding-right:39px}
+  .ledger .control .unit {right:7px}
+}
+@media(max-width:450px) {
+  #presets {display:block;padding:10px}
+  #presets select {max-width:none;display:block;margin-top:5px;font-size:16px}
+  .ledger {gap:12px 8px}
+  .ledger .field>span:first-child {min-height:0}
+  .ledger .field.wide {display:flex;align-items:stretch;gap:5px}
+  .ledger .trade input {padding-inline:5px}
+  .ledger .control .unit {display:none}
+  .ledger .control.has-unit input {padding-right:6px}
+  .ledger select {font-size:16px}
+  .fills b {font-size:13px}
+  .recent-item {padding-inline:4px}
+}
+@media(max-width:355px) {
+  .brand img {width:23px;height:23px}
+  .brand b {font-size:18px}
+  .tools .text-button {width:27px}
+  .tools .button {font-size:12px;padding-inline:6px}
+  .tools {gap:4px}
+  .recent-item {display:flex;flex-direction:column}
+}

@@ -17,6 +17,8 @@ BRIDGES = ROOT / "bridges"
 
 def command(lane):
     src = SOURCES / LANES[lane]["repo"]
+    if lane == "ledger":
+        return [*PYTHON, BRIDGES / "reconciliation.py", src]
     if lane in ("outcome", "studio"):
         return [node(), BRIDGES / ("capacity.cjs" if lane == "outcome" else "studio.mjs"), src]
     return [*PYTHON, BRIDGES / "python.py", src, lane]
@@ -25,6 +27,10 @@ def command(lane):
 def expected_files(lane, result):
     if lane == "outcome":
         return {"state.json"} if result["status"] == "HELD" else {"state.json", "handoff.docx"}
+    if lane == "ledger":
+        common = {"inputs.json", "ledger.json", "calculation.json"}
+        return common | ({"review.zip", "pin.txt", "replay.json", "withdrawal.pdf"}
+                         if result["receipt"] else set())
     if lane == "receipt":
         return {"index.json", "proposal.json",
                 "refusal.txt" if result["status"] == "HOLD" else "proposed-index.json"}

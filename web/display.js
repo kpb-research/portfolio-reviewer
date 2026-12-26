@@ -1,0 +1,208 @@
+// Only presentation. The result and attached files come from fresh public-source processes.
+export const get = id => document.getElementById(id);
+export function make(tag, text, classes) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (classes) element.className = classes;
+  return element;
+}
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  svg.setAttribute('class', 'ico');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', '#' + name);
+  svg.append(use);
+  return svg;
+}
+export function link(title, href, classes = '') {
+  const a = make('a', title, classes);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+const number = n => n == null ? 'UNKNOWN' : Number(n).toLocaleString('en-US', {maximumFractionDigits:2});
+const idr = n => n == null ? 'UNKNOWN' : 'IDR ' + number(n);
+const cents = n => n == null ? 'UNKNOWN' : number(n) + ' ¢';
+const usd = n => (n/100).toLocaleString('en-US', {style:'currency', currency:'USD'});
+const words = value => value.replaceAll('_',' ').toLowerCase();
+const label = value => words(value).replace(/^./, c => c.toUpperCase());
+
+export const empty = {
+  outcome:['First file after restart', 'The public kernel will review, correct and reopen the job before releasing the editable Word file.'],
+  buyer:['Two separate checks', 'See which offer changed and which charges the quote actually establishes.'],
+  applicant:['Upfront and monthly cash', 'Inspect net proceeds, funding gap and monthly household cash on the same worksheet.'],
+  sme:['Cash at the due date', 'Compare the spendable balance at production with the closing balance, event by event.'],
+  trading:['Entry before payoff', 'The public evaluator locks the t12 assessment before it reveals a simulated outcome.'],
+  studio:['A printable comparison', 'Reopen the saved assumptions and check the report against its Studio JSON.'],
+  receipt:['A proposed update', 'Review the CLI response, the proposed index and what happens on an identical retry.'],
+};
+
+export const primary = {
+  outcome:['handoff.docx','Word file'], buyer:['buyer-check.json','Buyer JSON'],
+  applicant:['worksheet.json','Worksheet'], sme:['order-ledger.json','Ledger JSON'],
+  trading:['synthetic-replay.json','Process JSON'], studio:['comparison.html','Print report'],
+  receipt:['proposed-index.json','Index JSON'],
+};
+
+function outcome(r) {
+  const s = r.after;
+  if (r.status === 'HELD') return {
+    title:'A count is missing',
+    rows:[['Juniper','UNKNOWN'],['Known subtotal', number(s.total)],['Review', 'Blocked · ' + r.blocks.unresolvedReview],['Approval','Blocked · ' + r.blocks.unresolvedApproval]],
+    note:'The source held the job before correction. No Word file was released.',
+  };
+  return {
+    title:number(r.before.total) + ' → ' + number(s.total) + ' latches',
+    rows:[['Capacity', number(s.limit)],['Juniper · retained', number(s.rows[1].value)],
+      ['Sable · excluded', number(s.rows[2].value)], ['Old approval','Rejected · ' + r.blocks.staleApproval],
+      ['Revoked assignment','Rejected · ' + r.blocks.revokedGrant]],
+    note:r.decision + ' Word r' + s.revision + ' matches the new approval.',
+  };
+}
+
+function buyer(r) {
+  const [a,b] = r.proposal.offers;
+  const change = offer => number(offer.minimum_ram_gb_before) + ' → ' + number(offer.minimum_ram_gb_after) + ' GB';
+  const charge = r.quote ? idr(r.quote.other_required) : 'Quote rejected';
+  return {
+    title:r.proposal.status === 'APPLIED' ? 'Scoped edit applied' : 'Proposal held',
+    rows:[['Offer A minimum',change(a)],['Offer B minimum',change(b)],
+      ['Other required charge',charge],['Printed total',r.quote ? idr(r.quote.quoted_total) : 'Rejected']],
+    note:r.proposal.reason + '. ' + (r.quoteError ? 'Separately, the parser rejected the quote. See the source response.' :
+      r.quote.missing.length ? 'The total cannot establish a missing charge.' :
+      'All quote components are present. Cost admission is outside this edition.'),
+  };
+}
+
+function applicant(r) {
+  const review = r.review;
+  const x = review.arithmetic;
+  const gap = x.cash_gap_after_upfront_fees_idr;
+  return {
+    title:label(review.status),
+    rows:[['Net after fee', idr(x.net_cash_after_upfront_fees_idr)],
+      [gap < 0 ? 'Funding surplus' : 'Funding gap', idr(gap == null ? null : Math.abs(gap))],
+      ['Monthly cash left',idr(x.monthly_cash_after_stated_costs_idr)],['Credit approval','Not evaluated']],
+    note:review.reasons?.length ? 'Quote held. ' + review.reasons.map(label).join(', ') + '.' :
+      gap == null ? 'The calculation withheld arithmetic because evidence is missing or unsupported.' :
+      'The public adapter also refused a fee change based on a stale revision.',
+  };
+}
+
+function sme(r) {
+  const cash = r.make.cash;
+  return {
+    title:cash ? 'At payment · ' + idr(cash.at_cost) : 'Cash evidence needed',
+    rows:[['Reported balance', idr(r.liquidity.reported)], ['Available at opening',idr(r.liquidity.at_open)],
+      ['Largest gap',idr(cash?.gap)], ['Closing cash',idr(cash?.end)], ['Order review',label(r.decision)]],
+    note:cash ? 'Production cash path · ' + words(cash.state) + '. ' +
+      (cash.first_gap ? 'First gap on ' + cash.first_gap + '. ' : '') + 'See the dated events in the ledger.' :
+      r.issues.includes('cash_proof') ? 'Unverified rights prevent the reported balance from becoming spendable cash.' :
+      'No receipt amount was supplied. Closing cash is withheld.',
+  };
+}
+
+function trading(r) {
+  const size = r.entry.process.size_review;
+  const none = r.outcome.state === 'NO_POSITION';
+  return {
+    title:none ? 'No simulated position' : label(size),
+    rows:[['Entry risk used',none ? 'Not applicable' : cents(r.entry.used)],
+      ['Entry risk budget',cents(r.entry.budget)],['Net at t12',cents(r.before.net)],
+      ['Outcome at t16',r.outcome.state === 'UNKNOWN' ? 'UNKNOWN' : label(r.outcome.state)],['Simulated net',none ? 'Not applicable' : cents(r.outcome.net)]],
+    note:'The entry assessment was unchanged after reveal. The evaluator refused a t11 citation of C3, first known at t12.',
+  };
+}
+
+function studio(r) {
+  return {
+    title:r.verdict,
+    rows:[['Draft net',usd(r.result.a.net)],['Checked net',usd(r.result.b.net)],
+      ['Checked usability to lead',r.result.threshold == null ? 'Unreachable' : r.result.threshold + '%'],
+      ['Studio revision', 'r' + r.revision + ' · ' + r.sha256.slice(0,9)]],
+    note:r.window + ' Open the comparison JSON in Decision Studio to continue.',
+  };
+}
+
+function receipt(r) {
+  if (r.status === 'HOLD') return {
+    title:'Proposal refused',
+    rows:[['CLI response','HOLD'],['Original index','Unchanged'],['Proposed index','None']],
+    note:r.reason,
+  };
+  return {
+    title:'Proposal ready',
+    rows:[['Owner',r.lane.owner],['Receipt',r.lane.record.receipt],['Completed',r.lane.done],
+      ['Identical retry',r.replay],['Original index','Unchanged']],
+    note:'Next action · ' + r.lane.record.next + '. This is a proposal only.',
+  };
+}
+
+const views = {outcome,buyer,applicant,sme,trading,studio,receipt};
+
+// Compare matching facts. In particular, a later outcome cannot stand in for entry risk.
+function highlights({lane, result:r}) {
+  switch (lane) {
+    case 'outcome':
+      return [['Cobalt',number(r.after.rows[0].value)],['Juniper',number(r.after.rows[1].value)],
+        ['Delivered',number(r.after.rows[2].value)],['Approval',label(r.status)]];
+    case 'buyer':
+      return [...r.proposal.offers.map(o => ['Offer ' + o.offer + ' minimum',number(o.minimum_ram_gb_after) + ' GB']),
+        ['Charge',r.quote ? idr(r.quote.other_required) : 'Rejected']];
+    case 'applicant':
+      return [['Monthly cash',idr(r.review.arithmetic.monthly_cash_after_stated_costs_idr)],
+        ['Net after fee',idr(r.review.arithmetic.net_cash_after_upfront_fees_idr)]];
+    case 'sme':
+      return [['At payment',idr(r.make.cash?.at_cost)], ['Closing cash',idr(r.make.cash?.end)],
+        ['Reported cash',idr(r.liquidity.reported)]];
+    case 'trading':
+      return [['Entry risk used',r.entry.used === null ? 'No position' : cents(r.entry.used)],
+        ['Simulated net',r.outcome.state === 'NO_POSITION' ? 'No position' : cents(r.outcome.net)],
+        ['Entry risk budget',cents(r.entry.budget)]];
+    case 'studio':
+      return [['Draft net',usd(r.result.a.net)], ['Checked net',usd(r.result.b.net)],
+        ['Checked contribution',usd(r.result.b.provider)]];
+    case 'receipt':
+      return [['Validator',label(r.status)],['Proposed owner',r.lane?.owner || 'No proposal'],
+        ['Completed work',r.lane?.done || 'No proposal']];
+  }
+}
+
+function contrast(previous, record, fields) {
+  if (!previous || previous.lane !== record.lane) return null;
+  const changed = Object.keys(fields).filter(k => previous.inputs[k] !== record.inputs[k]);
+  if (!changed.length) return null;
+  const note = make('div', undefined, 'compare');
+  const first = changed[0];
+  const render = v => v === null ? 'UNKNOWN' : fields[first].options?.[v] ?? String(v);
+  const change = changed.length > 1 ? changed.length + ' inputs changed' :
+    fields[first].label + ' · ' + render(previous.inputs[first]) + ' → ' + render(record.inputs[first]);
+  note.append(make('b', change));
+  const prior = new Map(highlights(previous));
+  const pairs = highlights(record);
+  const delta = pairs.find(([key,value]) => prior.get(key) !== value);
+  const stable = pairs.find(([key,value]) => prior.get(key) === value && value !== 'No proposal');
+  if (delta) note.append(make('p',delta[0] + ' · ' + prior.get(delta[0]) + ' → ' + delta[1]));
+  if (stable) note.append(make('p',stable[0] + ' unchanged · ' + stable[1]));
+  return note;
+}
+
+export function renderFacts(packet, previous, fields) {
+  const view = views[packet.lane](packet.result);
+  const root = get('result');
+  root.replaceChildren(make('h3', view.title, 'headline'));
+  const comparison = contrast(previous, packet, fields);
+  if (comparison) root.append(comparison);
+  const list = make('dl', undefined, 'facts');
+  for (const [key,value] of view.rows) {
+    const row = make('div');
+    row.append(make('dt',key), make('dd',value,value === 'UNKNOWN' ? 'unknown' : ''));
+    list.append(row);
+  }
+  root.append(make('p', view.note, 'description'),list);
+  return view.title;
+}

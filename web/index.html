@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>KPB · Portfolio reviewer</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="outside" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h5l3 3h7a1 1 0 0 1 1 1v2M3 19l3-9h16l-3 9H3z"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-10-2v14c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2zm0 0v14"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+    <symbol id="sheet" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h5"/></symbol>
+    <symbol id="outcome-icon" viewBox="0 0 24 24"><path d="M5 20h12V7l-4-4H5zM13 3v5h4M8 12h6m-6 4h4M20 9v13H8"/></symbol>
+    <symbol id="buyer-icon" viewBox="0 0 24 24"><path d="M3 4h10l8 8-9 9-9-9z"/><circle cx="8" cy="9" r="1.4"/></symbol>
+    <symbol id="applicant-icon" viewBox="0 0 24 24"><path d="M20 9V6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h15v-4M3 9V6l13-3v3m5 5h-6a2 2 0 0 0 0 4h6z"/></symbol>
+    <symbol id="sme-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m3 0h4m-10 3h3"/></symbol>
+    <symbol id="trading-icon" viewBox="0 0 24 24"><path d="M3 3v17h18M6 15l4-5 4 3 6-8m-5 0h5v5"/></symbol>
+    <symbol id="studio-icon" viewBox="0 0 24 24"><path d="M5 4v8m0 4v4M12 4v3m0 4v9M19 4v10m0 4v2"/><circle cx="5" cy="14" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="16" r="2"/></symbol>
+    <symbol id="receipt-icon" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M8 6h8a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h8"/></symbol>
+  </svg>
+  <a class="skip" href="#inputs">Skip to inputs</a>
+  <header class="top">
+    <div class="wrap topbar">
+      <a class="brand" href="/" aria-label="KPB portfolio reviewer home"><img src="/mark.svg" width="33" height="33" alt=""><b>KPB</b><span>Portfolio reviewer</span></a>
+      <nav class="tools" aria-label="Tools">
+        <button id="help" aria-label="Local setup" class="text-button"><svg class="ico"><use href="#book"/></svg><span>Local setup</span></button>
+        <button id="versions" aria-label="Sources" class="text-button" disabled><svg class="ico"><use href="#code"/></svg><span>Sources</span></button>
+        <button id="open-file" class="button secondary" aria-label="Open saved run" disabled><svg class="ico"><use href="#open"/></svg><span>Open <span class="partial">saved </span>run</span></button>
+        <input id="picker" type="file" accept=".json,application/json" hidden disabled>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap" id="error" role="alert" hidden></div>
+  <div id="boot" class="wrap" role="status">Checking public source files…</div>
+  <noscript>Use the CLI in the README or enable JavaScript to run the local index.</noscript>
+  <main id="desk" class="wrap layout" hidden>
+    <aside>
+      <div class="rail-heading"><h2>Public demos</h2><span>07</span></div>
+      <nav id="rail" aria-label="Public demos"></nav>
+      <div id="switcher">
+        <label for="mobile-menu" class="eyebrow">Select demo</label>
+        <div><select id="mobile-menu" aria-label="Public demo"></select><svg class="ico"><use href="#down"/></svg></div>
+      </div>
+      <p class="rail-note">Quant remains at its archive release gate. No runnable edition is included.</p>
+    </aside>
+    <section class="work" aria-labelledby="question">
+      <div class="eyeline">
+        <div class="eyebrow" id="eyebrow"></div>
+        <a id="original" class="ink-link" target="_blank" rel="noopener"></a>
+      </div>
+      <h1 id="question" tabindex="-1"></h1>
+      <p id="intro"></p>
+      <section class="workspace" aria-label="Run an exercise">
+        <form id="form" autocomplete="off">
+          <div class="pane-title">
+            <h2 id="inputs" tabindex="-1">Fictional inputs</h2>
+            <button id="reset" class="text-button quiet" type="button"><svg class="ico"><use href="#reset"/></svg>Reset</button>
+          </div>
+          <fieldset id="fields"></fieldset>
+          <p id="hint"></p>
+          <button id="run" class="button primary" type="submit"></button>
+          <button id="variation" type="button" class="text-button" hidden></button>
+        </form>
+        <section id="output" aria-labelledby="out-heading">
+          <div class="pane-title">
+            <h2 id="out-heading" tabindex="-1">Result</h2>
+            <span id="status" class="badge"></span>
+          </div>
+          <div id="result"></div>
+        </section>
+      </section>
+      <div id="scope">
+        <div class="source-line">
+          <button class="text-button" id="scope-button"><svg class="ico"><use href="#code"/></svg><span id="source-pin"></span><svg class="ico"><use href="#right"/></svg></button>
+          <span id="engine"></span>
+        </div>
+        <p id="limit"></p>
+      </div>
+      <div class="under">
+        <span id="local"><svg class="ico"><use href="#circle"/></svg>8 source trees verified locally</span>
+        <a class="ink-link" id="next"></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <span>Kukuh Pujo Basuki <span aria-hidden="true">/</span> Engineering portfolio</span>
+    <span>Local only · Synthetic data · No live decisions</span>
+  </footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="modal-title">
+      <h2 id="dialog-title"></h2>
+      <button class="icon-button" type="button" aria-label="Close" id="dismiss"><svg class="ico"><use href="#close"/></svg></button>
+    </div>
+    <div id="modal-content"></div>
+  </dialog>
+  <div class="sr" aria-live="polite" id="announce"></div>
+  <template id="empty">
+    <div class="placeholder">
+      <svg class="paper" viewBox="0 0 252 158" fill="none" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#b9c5df"/></pattern>
+          <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0v4" stroke="#8da5e4" stroke-width="1.7"/></pattern>
+        </defs>
+        <path fill="url(#grid)" d="M8 2h236v151H8z"/>
+        <g stroke="#355aba" stroke-width="1.15" stroke-linejoin="round">
+          <path d="m46 94 78-43 82 43-78 44z" fill="#d3def7"/>
+          <path d="m46 94 82 44 78-44v6l-78 44-82-44z" fill="url(#hatch)"/>
+          <path d="M128 138v6M46 72v20m160-20v20M128 111v24" stroke-dasharray="2 3"/>
+          <path d="m46 75 78-43 82 43-78 44z" fill="#e3eafc"/>
+          <path d="m46 75 82 44 78-44v4l-78 44-82-44z" fill="#bdcff7"/>
+          <path d="M46 56v19m160-19v19M128 95v23" stroke-dasharray="2 3"/>
+          <path d="m46 54 78-43 82 43-78 44z" fill="#fcfdff"/>
+          <path d="m46 54 82 44 78-44v4l-78 44-82-44z" fill="#cfddfe"/>
+          <path d="m68 53 55-30m-48 34 56-30" stroke="#7996d7"/>
+          <path d="m86 63 36-20m-28 24 31-17m-24 21 27-15m-20 19 22-12" stroke="#9db0dd" stroke-width="2.4"/>
+          <path d="m113 30 11-6 31 16-11 7z" fill="#2b53c6"/>
+          <path d="m135 67 13 7 28-16" stroke="#264ec6" stroke-width="3.4"/>
+          <path d="M31 46h10m-5-5v10M210 113h13m-6.5-6.5v13" stroke="#577ad3"/>
+        </g>
+      </svg>
+      <h3 id="empty-heading"></h3>
+      <p id="empty-copy"></p>
+    </div>
+  </template>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{
+  "base": {
+    "commit": "5a7824b57c3550372d16f1bf597f38bf3137ed86",
+    "repository": "kpb-research/showcase",
+    "tree": "73a12836d055ec79ab3dcbb52aad302b9596eb0e"
+  },
+  "commit": "40a7b0bdd361ef0ebd127117cb92a4507c191e51",
+  "files": {
+    ".gitignore": "b4540d4c87bb23e5f9ba0f414179cbafdcdfab39561649655b93366d6109149a",
+    "README.md": "04cef8ad3f242f5353edff0a71a6d432377606b923318f0c9492be973a854ca4",
+    "RUNTIME.sha256": "10f3ee17e04f70a2b9e464a7a24e4035cafab250d7732858450c56e548be6ff1",
+    "bridges/capacity.cjs": "d8f2517cdd1a720f03e17e3d42a5d53dd639fb4632cdfdcafd1215578ef6b283",
+    "bridges/controls.py": "b5ddae09db0e1a429d9ac747cf8196ae08c4faee76dc8ca79ea94cb7014f2eca",
+    "bridges/host.py": "5188af2cc0a154af0900e924e70ae2356d5c000b982b4ae4191c8885bedafd8c",
+    "bridges/python.py": "ee08948297c54d4e2d4e1dad6933044189474d315429ac7b6a38c41b18de440c",
+    "bridges/studio.mjs": "819d58d31a8a59ae93ca8bf5ca117e45bb278fb6722680453582b886dd98b896",
+    "contracts/ACCEPTANCE.md": "c4c63a7e0a8cfab4b89e00c3a7e1ecb5dec2a7459b834e5408ffbaeb43081f1e",
+    "contracts/MAPPING.md": "f1d82b4e2528fef376db9f209613e29e0c5af9e3447a61e9e0d565d60b191dc4",
+    "contracts/evidence.json": "4d89afab604a2a2ecffc067d8776da61c50670c57a657100519c720390324861",
+    "contracts/independent.json": "8d143d191141b79a75d6ff79e382f4bab5a2b6a2d20919b4b371404682bc59d3",
+    "contracts/main.txt": "c3b0c518d3e6e564054bd6fd779e50ead1f739da37d8a5e211508a919011862b",
+    "desk/__init__.py": "aa24bf1ec99e1bb99981788cb486c0a75574eafa3b50776f510fcfca104fd52a",
+    "desk/catalog.py": "6f39a3f94e019bd8482e0ba45bdf349986d5ca08b413ea0f25f333dde9135f10",
+    "desk/core.py": "1faca7e431b2b49355012d0eb45b5fdd02d6d95bc0342fcaa563a02e92bb9d5a",
+    "desk/evidence.py": "40ea92417ac6ab46d4d93dd8e325a36444f95e7303638d41645b8ba5ca3a18ad",
+    "desk/pins.py": "6a924e1ac163b3e2967a4ee6e030c62244ed89ee449642bda2d3c503d3458472",
+    "desk/runner.py": "27de0f572a70d6fb16ea2c94db8897cf29aa96fc43a24d0983453d0eed1343e2",
+    "desk/server.py": "c37ccc5c0e8196557d3bc6c4500cb035d4cb5ce855e8b47053992de4008cc99c",
+    "review.py": "6766a2ec6b903ed0d6620e170f4856c0cab3834d7564e750d8fa00864dd38f35",
+    "tests/browser.py": "e05e7b4de051d1e9315ec784a442588bc6575ee88ec71b5b48f4b285664f0493",
+    "tests/test_harness.py": "b793bb8be9e50290447ff24f6fe902cda8708ee1990bd30c4abaf5a599957c1a",
+    "tools/release.py": "d01ec6993634a9b9b83b6d55f8081c33b23fb1d98d3c0fe39cc6948658b30c65",
+    "web/app.js": "5b1e79d7de921e8f05e526f787b5dafca4366c32a329a090b07c0d62bcb4ad19",
+    "web/display.js": "c71aef77afc24257f1834a33d84b20699ecd92659f7b15ee41f110be059cda86",
+    "web/index.html": "9e1ec99f87e53b1704ca93b296c7ab8ba9b476dc9dafe34f9fdd3352a646a50e",
+    "web/mark.svg": "b8d516adbf010c4323387f8ebcb3cef939785ae50f7fbcf3f84111087a2d9adf",
+    "web/styles.css": "fbb71c9c7b701f8c849e8cd37744da9a7d8a4db763e89072e65877fd10c8f11e"
+  },
+  "format": "kpb.portfolio-release/1",
+  "harnessSha256": "f1af64a3941358f14cb327101e613cb1da1f1cb37eda6796660b2e93634fb784",
+  "publicSourcesIncluded": false,
+  "tree": "d6bbfc49f6a3678f10b33bceef2f907b7f3a6c53"
+}

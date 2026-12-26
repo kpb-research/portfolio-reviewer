@@ -1,0 +1,73 @@
+"""Local maintenance only. Create a reproducible, source-free distribution from Git."""
+import argparse
+from datetime import datetime, timezone
+from pathlib import Path
+import subprocess
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from desk.core import build_id, inventory_bytes, pretty, read, require, runtime_files, sha
+from desk.pins import pins
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args])
+
+
+def freeze():
+    files = runtime_files()
+    (ROOT / "RUNTIME.sha256").write_bytes(inventory_bytes(files))
+    print("Review the changed runtime before committing.", build_id())
+
+
+def package(dest):
+    require(not git("status", "--porcelain", "--untracked-files=all"), "Package a clean checkout.")
+    prefix = git("rev-parse", "--show-prefix").decode().strip()
+    require(prefix == "harness/", "Expected the isolated showcase checkout")
+    files = runtime_files()
+    extras = {".gitignore", "README.md", "tests/test_harness.py", "tests/browser.py",
+              "RUNTIME.sha256", "tools/release.py"}
+    allowed = set(files) | extras
+    paths = {p.decode() for p in git("ls-files", "-z", "--", ".").split(b"\0") if p}
+    require(paths == allowed, f"Unreviewed package inventory: {paths ^ allowed}")
+    commit = git("rev-parse", "HEAD").decode().strip()
+    tree = git("rev-parse", "HEAD^{tree}").decode().strip()
+    base = pins()["showcase"]
+    require(not git("diff", "--name-only", base["commit"], "HEAD", "--", ":/", ":(exclude,top)harness/**"),
+            "Candidate has changes outside harness/")
+    identity = {"format":"kpb.portfolio-release/1", "commit":commit, "tree":tree, "base":base,
+                "harnessSha256":build_id(), "publicSourcesIncluded":False}
+    stamp = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
+    contents = {name:git("show", commit + ":" + prefix + name) for name in sorted(paths)}
+    for name, raw in contents.items():
+        require(raw == read(ROOT / name), f"Working file differs from Git: {name}")
+    identity["files"] = {name:sha(raw) for name, raw in contents.items()}
+    contents["RELEASE.json"] = pretty(identity)
+    folder = "KPB-Portfolio-Reviewer/"
+    with ZipFile(dest, "x", compression=ZIP_DEFLATED) as out:
+        for name, raw in sorted(contents.items()):
+            info = ZipInfo(folder + name, stamp.timetuple()[:6])
+            info.create_system = 3
+            info.external_attr = (0o100755 if name == "review.py" else 0o100644) << 16
+            out.writestr(info, raw, compress_type=ZIP_DEFLATED, compresslevel=9)
+    with ZipFile(dest) as check:
+        require(check.testzip() is None and len(check.namelist()) == len(contents),
+                "Distribution readback failed")
+        for name, raw in contents.items():
+            require(check.read(folder + name) == raw, f"Packaged bytes differ: {name}")
+    print(commit, tree)
+    print(sha(dest.read_bytes()), dest.name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--freeze", action="store_true", help="update checksums after a reviewed code change")
+    group.add_argument("--zip", type=Path, help="build from a clean, committed candidate")
+    options = parser.parse_args()
+    if options.freeze:
+        freeze()
+    else:
+        package(options.zip)

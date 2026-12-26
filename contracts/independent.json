@@ -1,0 +1,99 @@
+{
+  "series": "KESTREL-731",
+  "origin": "New synthetic challenges. Chosen from repository names and owner scope before reading READMEs, example files, implementations, expected outputs or producer tests.",
+  "interpretation": "These are prior expectations, not observations. Translate equivalent fields, units and types only where supported. Record every substitution and gap. Do not infer missing evidence, authority or persistence. Never fit the expectation to the output.",
+  "shared": {
+    "record": "KESTREL-731",
+    "subject": "Juniper relay",
+    "unrelated": "Keep calibration log CB-29 with Noor",
+    "revA": "K731-a",
+    "revB": "K731-b",
+    "prior_source": "note-fern-641",
+    "corrected_source": "note-fern-903",
+    "invalid_source": "missing-urn-721",
+    "day": "2031-04-09",
+    "corrected_day": "2031-04-16",
+    "expect": [
+      "Compare two independent runs. A single correction changes the target and downstream dependents only. Assert untouched independent facts explicitly.",
+      "An approval for A must not authorize changed B. Revocation must not authorize A. A missing or tampered evidence reference must not become verified.",
+      "Save A and B separately. Reopening either in a new process preserves its own input, result and revision, even after B exists. Reject a swapped or edited artifact.",
+      "Unknown or omitted is not asserted zero. Compare it to a known zero with every other input held constant. Failure to accept missing data is validation, not proof of native uncertainty handling."
+    ]
+  },
+  "outcome-os-a-reviewer": {
+    "request": "Prepare the Juniper relay handoff for Inez by 2031-04-09. Keep calibration log CB-29 with Noor. Draft only.",
+    "correct": "Move only the Juniper relay handoff to 2031-04-16. Keep Inez as recipient.",
+    "alternate_recipient": "Remy",
+    "item": "17 cobalt latches",
+    "corrected_item": "23 cobalt latches",
+    "expect": "Recipient and calibration owner survive a date change. A draft is not permission to send. Changing material terms invalidates the earlier grant. No external effect."
+  },
+  "decision-studio-reviewer": {
+    "choice": "Reserve a second kiln window for Juniper",
+    "options": ["Willow slot", "Basalt slot"],
+    "constraint": "Finish before 2031-04-16 without moving CB-29",
+    "budget": 7310,
+    "corrected_budget": 6840,
+    "amounts": [7030, 6470],
+    "unknown_cost": null,
+    "known_cost": 0,
+    "expect": "Only Willow crosses the budget. Keep the options and deadline stable. An unsupported cost is not free. Preserve draft versus approved state and require relevant evidence."
+  },
+  "buyer-constraints-reviewer": {
+    "item": "Larch-63 optical bench",
+    "limit": 7310,
+    "candidate": 7030,
+    "corrected_candidate": 7470,
+    "other": 6470,
+    "extra": 90,
+    "mandatory": "fits 83 cm alcove",
+    "width": 79,
+    "corrected_width": 87,
+    "unknown_extra": null,
+    "known_extra": 0,
+    "expect": "7030 plus 90 is 190 below the cap. 7470 plus 90 is 250 above. A wider bench fails fit independently of cost. The cap and alternative remain unchanged. Missing cost cannot be counted as a known zero."
+  },
+  "applicant-cash-reviewer": {
+    "inflow": 8370,
+    "essential": 3140,
+    "obligation": 1260,
+    "proposed": 1580,
+    "corrected_obligation": 3910,
+    "unknown_obligation": null,
+    "known_obligation": 0,
+    "expect": "For the same period, 8370 - 3140 - 1260 - 1580 = 2390. Changing only the existing obligation to 3910 reduces residual by 2650 to -260. Inflow, essentials and proposal stay put. Unknown debt does not prove no debt. No credit decision."
+  },
+  "sme-cash-timing-reviewer": {
+    "opening": 4690,
+    "receipt": 3270,
+    "payment": 5880,
+    "reserve": 340,
+    "due": "2031-04-12",
+    "on_time": "2031-04-09",
+    "late": "2031-04-16",
+    "unknown_receipt": null,
+    "known_receipt": 0,
+    "expect": "Early receipt yields 2080 at payment. Late receipt yields -1190 before recovery, 1530 short of a 340 reserve. End cash is 2080 either way. Changing timing alone never changes amounts. An unconfirmed inflow is not a confirmed zero."
+  },
+  "trading-process-reviewer": {
+    "instrument": "SYN-KST731",
+    "plan": "Record the observation before the amber bell. Simulation only.",
+    "limit": 170,
+    "risk": 131,
+    "corrected_risk": 193,
+    "positive_result": 413,
+    "negative_result": -227,
+    "unknown_result": null,
+    "flat_result": 0,
+    "expect": "Changing the outcome sign alone cannot change contemporaneous process compliance. 131 is inside 170, 193 outside. Missing evidence cannot acquire authority through a gain. Missing result and flat result differ. No order or strategy."
+  },
+  "continuation-receipt-reviewer": {
+    "task": "Juniper relay / check CB-29 seal",
+    "done": "Counted 17 cobalt latches",
+    "next": "Verify tray M-64 against note-fern-641",
+    "corrected_next": "Verify tray M-67 against note-fern-903",
+    "owner": "Noor",
+    "bad_reference": "missing-urn-721",
+    "expect": "Update only the pending step. Keep the completed count and owner. A missing or mismatched reference cannot certify resumption. Reopen the original and corrected notes independently."
+  }
+}

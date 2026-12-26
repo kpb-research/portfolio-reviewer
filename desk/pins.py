@@ -13,7 +13,7 @@ LOCK_SHA256 = "c3b0c518d3e6e564054bd6fd779e50ead1f739da37d8a5e211508a919011862b"
 OWNER = "kpb-research"
 
 
-def pins():
+def historical_pins():
     raw = read(CONTRACTS / "main.txt")
     require(sha(raw) == LOCK_SHA256, "The eight-repository pin set changed.")
     result = {}
@@ -22,6 +22,19 @@ def pins():
         result[repo] = {"repository": f"{OWNER}/{repo}", "commit": commit, "tree": tree}
     require(len(result) == 8, "Incomplete source set.")
     return result
+
+
+def pins():
+    # Historical main.txt remains byte-identical, including the earlier Outcome job.
+    original = historical_pins()
+    raw = read(CONTRACTS / "integration.txt")
+    require(sha(raw) == "acf6a0de09b35f7c3d13533b7433637d73a37ddf3ab929c13f35d2c75ae9ebda",
+            "Integration pins changed.")
+    for line in raw.decode().splitlines():
+        repo, commit, tree = line.split()
+        original[repo] = {"repository": f"{OWNER}/{repo}", "commit": commit, "tree": tree}
+    require(len(original) == 10, "Incomplete release source set.")
+    return original
 
 
 def git_id(kind, content):
@@ -68,6 +81,22 @@ def manifests(repo, folder, files):
             path = path.removeprefix("./")
             require(files.get(path) == digest, f"{repo} failed {name} at {path}")
             checksums += 1
+    if repo == "ledger-reconciliation-reviewer":
+        name = "SOURCE_MANIFEST.json"
+        claimed = decode(read(folder / name))["files"]
+        require(set(claimed) == set(files) - {name}, "Incomplete ledger source inventory")
+        for path, item in claimed.items():
+            require(files[path] == item["sha256"] and (folder/path).stat().st_size == item["bytes"],
+                    f"Ledger source mismatch at {path}")
+            checksums += 1
+    if repo == "portfolio-reviewer":
+        name = "RELEASE.json"
+        published = decode(read(folder / name))
+        require(published["files"] == {p:h for p,h in files.items() if p != name}
+                and published["commit"] == "40a7b0bdd361ef0ebd127117cb92a4507c191e51"
+                and read(folder/"contracts/main.txt") == read(CONTRACTS/"main.txt"),
+                "Historical portfolio receipt mismatch")
+        checksums += len(published["files"])
     if "SOURCES.json" in files:
         info = decode(read(folder / "SOURCES.json"))
         if "lines_1_based_inclusive" in info:

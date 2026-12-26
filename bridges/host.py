@@ -11,6 +11,9 @@ lane = sys.argv[1]
 
 if lane == "trading":
     from review import Handler, Run
+elif lane == "ledger":
+    from reviewer import Handler, LocalServer, replay
+    replay.saved()
 elif lane == "buyer":
     from examples.reviewer_exercise import Handler
 elif lane in ("applicant", "sme"):
@@ -34,6 +37,16 @@ def inventory():
 class LocalHandler(Handler):
     timeout = 8
 
+    def allowed(self):
+        # A cross-port link from our index is same-site. Only permit the initial
+        # document navigation here. All requests still pass parse_request below.
+        if (self.command == "GET" and self.path == "/" and
+                self.headers.get("Sec-Fetch-Site") == "same-site" and
+                self.headers.get("Sec-Fetch-Mode") == "navigate" and
+                self.headers.get("Sec-Fetch-Dest") == "document"):
+            return True
+        return super().allowed()
+
     def log_message(self, *args):
         pass
 
@@ -55,7 +68,8 @@ class LocalHandler(Handler):
         return True
 
 
-with HTTPServer(("127.0.0.1", 0), LocalHandler) as service:
+server_type = LocalServer if lane == "ledger" else HTTPServer
+with server_type(("127.0.0.1", 0), LocalHandler) as service:
     service.authority = "127.0.0.1:" + str(service.server_port)
     if lane == "trading":
         service.run = Run()

@@ -9,10 +9,10 @@ import threading
 from urllib.parse import urlsplit
 from zipfile import BadZipFile
 
-from .catalog import LANES
+from .catalog import LANES, validate
 from .core import (LIMIT, PYTHON, ROOT, SOURCES, Refused, build_id, clean_env, decode,
-                   pretty, read, require, runtime)
-from .pins import verify_sources
+                   pretty, read, require, runtime, sha)
+from .pins import verify_sources, historical_pins
 from .runner import BRIDGES, reopen, run
 
 LOCAL_APPS = {
@@ -87,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # No inputs in logs.
 
-    def respond(self, data, kind="application/json", status=200, location=None):
+    def respond(self, data, kind="application/json", status=200, location=None, request=None):
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -96,6 +96,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        if request is not None:
+            key = self.headers.get("X-Review-Request", "")
+            if re.fullmatch("[a-f0-9-]{36}", key):
+                self.send_header("X-Review-Request", key)
+            self.send_header("X-Request-SHA256", sha(request))
+            self.send_header("X-Result-SHA256", sha(data))
         if location:
             self.send_header("Location", location)
         self.end_headers()
@@ -129,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
             sources = verify_sources()
             if path == "/api/catalog":
                 payload = dict(lanes=[dict(key=k, **v) for k, v in LANES.items()],
-                               sources=sources, runtime=runtime(), harness=build_id())
+                               sources=sources, historicalOutcome=historical_pins()["outcome-os-a-reviewer"], runtime=runtime(), harness=build_id())
                 return self.respond(json.dumps(payload, ensure_ascii=False).encode())
             launch = re.fullmatch(r"/launch/([a-z]+)", path)
             if launch and launch[1] in LANES:
@@ -143,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                 for info in LANES.values():
                     if info["repo"] == doc[1]:
                         allowed.update((info["entry"], info["manifest"]))
+                if doc[1] == "portfolio-reviewer":
+                    allowed = {"README.md", "RELEASE.json", "contracts/main.txt"}
                 if doc[1] == "showcase":
                     allowed = {"README.md", "REVIEW.md", "ENGINEERING-STATUS.md"}
                 if doc[2] in allowed:
@@ -154,7 +162,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local():
             return
-        if self.path not in ("/api/run", "/api/reopen"):
+        imported = re.fullmatch(r"/api/inputs/([a-z]+)", self.path)
+        if not imported and self.path not in ("/api/run", "/api/reopen"):
             return self.error("Unknown operation.", 404)
         if self.headers.get_content_type() != "application/json":
             return self.error("Expected JSON.", 415)
@@ -163,9 +172,13 @@ class Handler(BaseHTTPRequestHandler):
             require(len(sizes) == 1 and sizes[0].isdigit() and "Transfer-Encoding" not in self.headers,
                     "Invalid content length")
             size = int(sizes[0])
-            require(0 < size <= (16384 if self.path == "/api/run" else LIMIT), "Invalid input size.")
+            require(0 < size <= (LIMIT if self.path == "/api/reopen" else 16384), "Invalid input size.")
             raw = self.rfile.read(size)
             require(size == len(raw), "Incomplete request.")
+            if imported:
+                draft = decode(raw)
+                validate(imported[1], draft)
+                return self.respond(pretty({"lane": imported[1], "inputs": draft}), request=raw)
             if not self.server.slots.acquire(blocking=False):
                 return self.error("The local runner is busy. Wait for a run to finish.", 429)
             try:
@@ -180,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
                 # A client can reopen a completed result as soon as it receives the last byte.
                 # Reserve slots for computation only, never for delivering its response.
                 self.server.slots.release()
-            self.respond(response)
+            self.respond(response, request=raw)
         except Refused as exc:
             self.error(str(exc).split("Traceback")[0][:240] or "Invalid evidence or input.", 422)
         except HANDLED:

@@ -22,6 +22,7 @@ REVISION = ROOT / "review.py"
 NOTE = "Keep calibration log CB-29 with Noor"
 EDITS = {
     "outcome": {"corrected": "21"},
+    "ledger": {"posting":"-777.19","closing":"9032.81"},
     "buyer": {"words": "I require RAM at least 17 GB", "quote": "RAM at least 17 GB", "amount": "17"},
     "applicant": {"debt": "3910"},
     "sme": {"advance": "2031-04-16"},
@@ -29,7 +30,7 @@ EDITS = {
     "studio": {"checkedReview": "17"},
     "receipt": {"next": "Verify tray M-64 against note-fern-641"},
 }
-PRIMARY = dict(outcome="handoff.docx", buyer="buyer-check.json", applicant="worksheet.json",
+PRIMARY = dict(ledger="review.zip", outcome="handoff.docx", buyer="buyer-check.json", applicant="worksheet.json",
                sme="order-ledger.json", trading="synthetic-replay.json",
                studio="comparison.html", receipt="proposed-index.json")
 
@@ -96,6 +97,20 @@ def verify_first(folder, key, first, packet):
         check(props["Revision"] == str(packet["result"]["after"]["revision"]) and
               props["WorkId"] == state["job"]["id"] and "Cobalt · booked · 21 latches" in text
               and "Capacity: 60/60 latches · spare 0" in text, "Stale Word result")
+    elif key == "ledger":
+        result = packet["result"]
+        check(result["period"]["full"]["net_cents"] == 48300 and
+              result["period"]["flow_cents"] == -77719 and result["period"]["residual_cents"] == 0,
+              "Ledger calculation mismatch")
+        with ZipFile(folder / PRIMARY[key]) as archive:
+            pdf = archive.read("Cases/withdrawal.pdf")
+            check(archive.testzip() is None and b"-777.19 USD" in pdf and b"9032.81" in pdf,
+                  "Old ledger PDF")
+        checked = subprocess.check_output([sys.executable, "-ISB", "verify.py",
+            str((folder / PRIMARY[key]).resolve()), "--sha256", sha256(first).hexdigest(), "--json"],
+            cwd=ROOT / ".sources/ledger-reconciliation-reviewer", timeout=15)
+        check(checked == b64decode(packet["artifacts"]["replay.json"]["base64"]),
+              "Original CLI disagrees with the first download")
     elif key == "buyer":
         q = json.loads(first)
         check([x["minimum_ram_gb_after"] for x in q["proposal"]["offers"]] == [8, 17] and
@@ -152,6 +167,8 @@ def exercise(page, folder, key):
     first = download(page, f'#result a[download$="{file}"]', folder / file)
     raw = download(page, '#result a[download$=".kpb.json"]', folder / "saved.kpb.json")
     packet = json.loads(raw)
+    inputs = download(page, '#result a[download$="-inputs.json"]', folder / "cli-inputs.json")
+    check(json.loads(inputs) == packet["inputs"], "Browser and CLI inputs differ")
     page.locator("#result .inspect").click()
     expect(page.locator("#dialog")).to_contain_text(packet["revision"])
     expect(page.locator("#dialog")).to_contain_text(packet["source"]["commit"])
@@ -172,6 +189,12 @@ def exercise(page, folder, key):
     if key == "outcome":
         expect(page.locator("#result")).to_contain_text("A count is missing")
         expect(page.locator('#result a[download$=".docx"]')).to_have_count(0)
+    if key == "ledger":
+        check(changed["result"]["receipt"] is None and
+              changed["result"]["period"]["flow_cents"] is None and
+              changed["result"]["period"]["full"]["net_cents"] == 48300, "Unknown flow lost profit")
+        expect(page.locator('#result a[download$=".zip"]')).to_have_count(0)
+        expect(page.locator("#result")).to_contain_text("UNKNOWN")
     if key == "trading":
         expect(page.locator("#result")).to_contain_text("0 ¢")
         check(changed["result"]["entry"] == packet["result"]["entry"], "Changed closing fill altered the entry")
@@ -189,6 +212,12 @@ def original(page, key, folder):
     app.wait_for_load_state()
     check(urlsplit(app.url).hostname == "127.0.0.1", "Nonlocal original")
     if key == "outcome":
+        header = "Capacity: 60 latches\nItem | Status | Count\nCobalt | booked | "
+        long_list = header + " " * (3001 - len(header) - 2) + "90"
+        app.locator("#list").fill(long_list)
+        app.locator('[data-action="create"]').click()
+        expect(app.locator("#error")).to_contain_text("Nothing was saved")
+        expect(app.locator("#list")).to_have_value(long_list)
         app.locator("#list").fill(
             "Capacity: 60 latches\nItem | Status | Count\nCobalt | booked | 17\n"
             "Juniper | confirmed | unknown\nSable | delivered | 11")
@@ -197,7 +226,14 @@ def original(page, key, folder):
         action("create").click()
         expect(app.locator(".bar")).to_contain_text("Hold")
         expect(action("permit")).to_have_count(0)
-        app.locator('.capacityCount input[placeholder="Count"]').fill("39")
+        if not app.locator("#capacitySource").is_visible():
+            app.locator(".capacitySource summary").click()
+        app.locator("#capacitySource").fill(long_list)
+        action("capacityReplace").click()
+        expect(app.locator("#error")).to_contain_text("Nothing was saved")
+        expect(app.locator("#capacitySource")).to_have_value(long_list)
+        app.locator(".capacitySource .discard").click()
+        app.get_by_label("Final count for Juniper in latches", exact=True).fill("39")
         app.get_by_role("button", name="Save count").click()
         action("capacityReview").click()
         expect(action("permit")).to_be_visible()
@@ -210,8 +246,9 @@ def original(page, key, folder):
         action("permit").click()
         expect(action("file")).to_be_visible()
         app.locator("#correction").fill("23")
+        expect(action("file")).to_be_disabled()
         action("contribute").click()
-        expect(action("file")).to_have_count(0)
+        expect(action("file")).not_to_be_visible()
         action("old").click()
         expect(app.locator("#message")).to_contain_text("409")
         action("workRevoke").click()
@@ -221,6 +258,18 @@ def original(page, key, folder):
         expect(action("file")).to_be_visible()
         expect(app.locator("#workspace")).to_contain_text("62/60 latches")
         (folder / "approved.txt").write_text(app.locator(".bar").inner_text(), encoding="utf-8")
+    elif key == "ledger":
+        expect(app.locator("#status")).to_have_text("MATCH")
+        app.locator('[data-key="unclassified"]').click()
+        expect(app.locator("#status")).to_have_text("UNKNOWN")
+        app.locator("#coverage").select_option("complete")
+        app.locator("#movement").fill("-241.03")
+        app.locator("#closing").fill("3838.97")
+        app.locator("#run").click()
+        expect(app.locator("#status")).to_have_text("MATCH")
+        download(app, 'a[download="review.zip"]',folder / "original.zip")
+        with ZipFile(folder / "original.zip") as archive:
+            check(b"-241.03 USD" in archive.read("Cases/withdrawal.pdf"), "Stale W1")
     elif key == "buyer":
         app.locator("#offer").select_option("B")
         app.locator("#target").select_option("B")
@@ -297,6 +346,118 @@ def original(page, key, folder):
     print(key, "original surface checked", flush=True)
 
 
+def ordering(page, root):
+    """Hold real responses, release them out of order, then inject one wrong response."""
+    choose(page, "ledger")
+    page.locator("#reset").click()
+    run = page.locator("#run")
+    downloads = page.locator('#result a[download]')
+    held = []
+    def delay(route):
+        held.append((route, route.fetch()))
+    def release():
+        # Pump Playwright events until the real upstream response has arrived.
+        for _ in range(600):
+            if held:
+                break
+            page.wait_for_timeout(25)
+        check(len(held) == 1, "No delayed result to release")
+        route, old = held.pop()
+        check(old.ok, "Delayed request did not succeed")
+        with page.expect_response(lambda r: r.url.endswith(route.request.url.split("/")[-1])):
+            route.fulfill(response=old)
+        # Wait through the digest and rendering turns before inspecting the selected revision.
+        page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    def first(expected, name):
+        expect(page.locator("#status")).to_have_text("Fresh run")
+        target = page.locator('#result a[download$="review.zip"]')
+        with page.expect_download() as event:
+            target.press("Enter")
+        file = event.value
+        file.save_as(root / (name + ".zip"))
+        raw = download(page,'#result a[download$=".kpb.json"]',root / (name + ".kpb.json"))
+        packet = json.loads(raw)
+        check(file.suggested_filename == "ledger-" + packet["revision"][:12] + "-review.zip",
+              "Wrong first filename")
+        check(packet["inputs"]["closing"] == expected and
+              (root / (name+".zip")).read_bytes() == b64decode(packet["artifacts"]["review.zip"]["base64"]),
+              "Wrong first ZIP or revision")
+        with ZipFile(root / (name + ".zip")) as archive:
+            check(("T8   Closing   " + expected + " ").encode() in archive.read("Cases/withdrawal.pdf"), "Stale PDF in first ZIP")
+        return packet["revision"]
+    page.route("**/api/run",delay,times=1)
+    with page.expect_request("**/api/run"):
+        run.press("Enter")
+    expect(run).to_be_disabled()
+    page.locator("#example").select_option("open")
+    expect(downloads).to_have_count(0)
+    page.locator("#input-coverage").select_option("complete")
+    page.locator("#input-posting").fill("-776.00")
+    page.locator("#input-closing").fill("9034.00")
+    run.press("Enter")
+    expect(page.locator("#status")).to_have_text("Fresh run")
+    release()
+    initial = first("9034.00","rapid")
+    page.route("**/api/reopen",delay,times=1)
+    with page.expect_request("**/api/reopen"):
+        with page.expect_file_chooser() as opener:
+            page.locator("#open-file").press("Enter")
+        opener.value.set_files(root / "outcome" / "saved.kpb.json")
+    expect(downloads).to_have_count(0)
+    choose(page, "buyer")
+    choose(page, "ledger")
+    with page.expect_file_chooser() as picker:
+        page.locator("#import").press("Enter")
+    picker.value.set_files(root / "ledger" / "cli-inputs.json")
+    expect(page.locator("#input-closing")).to_have_value("9032.81")
+    expect(downloads).to_have_count(0)
+    run.press("Enter")
+    expect(page.locator("#status")).to_have_text("Fresh run")
+    release()
+    latest = first("9032.81","after-import")
+    check(latest != initial and latest == json.loads((root / "ledger/saved.kpb.json").read_bytes())["revision"],
+          "CLI inputs failed to reproduce the saved ledger")
+    # Open the chooser a second time while an earlier selection is still checking.
+    page.route("**/api/reopen",delay,times=1)
+    page.locator("#recent").press("Enter")
+    with page.expect_request("**/api/reopen"):
+        page.locator(".recent-item").filter(has_text=initial[:12]).press("Enter")
+    page.locator("#recent").press("Enter")
+    expect(page.locator("#dialog")).to_be_visible()
+    release()
+    expect(page.locator("#dialog")).to_be_visible()
+    expect(downloads).to_have_count(0)
+    expect(page.locator("#input-closing")).to_have_value("9032.81")
+    page.locator(".recent-item").filter(has_text=initial[:12]).press("Enter")
+    expect(page.locator("#status")).to_have_text("Reopened & verified")
+    expect(page.locator("#input-closing")).to_have_value("9034.00")
+    old = (root / "ledger/saved.kpb.json").read_bytes()
+    def substitute(route):
+        response = route.fetch()
+        route.fulfill(response=response,body=old)
+    page.route("**/api/run",substitute,times=1)
+    run.press("Enter")
+    expect(page.locator("#result")).to_contain_text("response does not match")
+    expect(downloads).to_have_count(0)
+    page.locator("#result button").filter(has_text="Reopen last").press("Enter")
+    expect(page.locator("#status")).to_have_text("Reopened & verified")
+    expect(page.locator("#input-closing")).to_have_value("9034.00")
+    # A long paste must stay visible and invalid, never silently become a valid prefix.
+    page.locator("#input-posting").fill("-12345678.999")
+    expect(page.locator("#input-posting")).to_have_value("-12345678.999")
+    check(not page.locator("#input-posting").evaluate("el=>el.checkValidity()"), "Long posting accepted")
+    expect(downloads).to_have_count(0)
+    page.locator(".skip").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#inputs")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#reset")).to_be_focused()
+    page.keyboard.press("Enter")
+    within(page)
+    print("delayed run + reopen, exact first ZIP, CLI import, mismatched response, keyboard recovery passed",
+          flush=True)
+
+
 def restart(page, root, url):
     page.goto(url + "launch/outcome")
     expect(page.locator('[data-action="file"]')).to_be_visible()
@@ -305,7 +466,7 @@ def restart(page, root, url):
     path = root / "outcome" / "original-first-after-restart.docx"
     download(page, '[data-action="file"]', path)
     props, text = word_text(path)
-    check("REVISION " + props["Revision"] + " " in " ".join(before.split()) and
+    check("REVISION " + props["Revision"] + " " in " ".join(before.upper().split()) and
           "Cobalt · booked · 23 latches" in text and "Capacity: 62/60 latches · over by 2" in text,
           "Original first Word file was stale")
     page.goto(url)
@@ -319,6 +480,12 @@ def restart(page, root, url):
         expect(page.locator("#mobile-menu")).to_have_value(key)
         for name, value in EDITS[key].items():
             expect(page.locator("#input-" + name)).to_have_value(value)
+        expected = json.loads((folder / "saved.kpb.json").read_bytes())
+        name = PRIMARY[key]
+        link = f'#result a[download$="-{name}"]'
+        expect(page.locator(link)).to_have_attribute("download", key+"-"+expected["revision"][:12]+"-"+name)
+        first = download(page, link, folder / ("reopened-" + name))
+        check(first == (folder / name).read_bytes(), "First file changed on reopen: "+key)
         raw = download(page, '#result a[download$=".kpb.json"]', folder / "reopened.kpb.json")
         check(raw == (folder / "saved.kpb.json").read_bytes(), f"Reopened bytes changed: {key}")
         within(page)
@@ -331,7 +498,7 @@ def restart(page, root, url):
     expect(page.locator("#result")).to_contain_text("Record refused")
     expect(page.locator("#result a[download]")).to_have_count(0)
     page.screenshot(path=root / "refused.png", full_page=True)
-    print("restarted browser and server, checked original first Word, reopened seven exact files, rejected damage",
+    print("restarted browser and server, checked original first Word, reopened eight exact files, rejected damage",
           flush=True)
 
 
@@ -343,7 +510,7 @@ def check_browser(play, root, width, executable):
         def context():
             env = {**os.environ, "HOME": temp, "XDG_CACHE_HOME": temp, "XDG_CONFIG_HOME": temp}
             ctx = play.chromium.launch_persistent_context(
-                str(Path(temp) / "profile"), headless=True, executable_path=executable,
+                str(Path(temp) / "profile"), headless=True, chromium_sandbox=True, executable_path=executable,
                 viewport=dict(width=width, height=900), locale="en-US", env=env,
                 accept_downloads=True, service_workers="block")
             ctx.set_default_timeout(9000)
@@ -368,11 +535,12 @@ def check_browser(play, root, width, executable):
             expect(page.locator("#dialog")).to_contain_text("python3 review.py setup")
             page.keyboard.press("Escape")
             page.locator("#versions").click()
-            expect(page.locator("#dialog details")).to_have_count(8)
+            expect(page.locator("#dialog details")).to_have_count(10)
             page.keyboard.press("Escape")
             for key in EDITS:
                 exercise(page, root / key, key)
                 original(page, key, root / key)
+            ordering(page, root)
             choose(page, "applicant")
             expect(page.locator("#result a[download]")).to_have_count(0)
             page.locator("#result .restore").click()
@@ -389,6 +557,9 @@ def check_browser(play, root, width, executable):
             restart(ctx.pages[0], root, url)
     check(not errors and not outside, f"Page errors {errors}, unexpected network {outside}")
     return {"width":width, "chromium":version, "lanes":list(EDITS), "outsideRequests":outside,
+            "firstFilePairs":len(PRIMARY), "portablePairs":len(EDITS),
+            "controls":["delayed run","delayed reopen","pending Recent chooser","mismatched response","oversize decimal",
+                        "keyboard recovery","CLI import","damaged record","long source and replacement"],
             "pageErrors":errors, "restarted":["browser","server"], "result":"PASS_SCOPED"}
 
 

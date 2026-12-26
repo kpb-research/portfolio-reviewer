@@ -26,6 +26,11 @@ def dollars(label, value):
     return dict(label=label, type="money", value=value, unit="USD", max=8)
 
 
+def cash(label, value, *, debit=False, optional=False):
+    return dict(label=label, type="usd", value=value, unit="USD", debit=debit,
+                optional=optional, max=12 if debit else 11)
+
+
 LANES = {
     "outcome": {
         "title": "Outcome OS A", "short": "Capacity handoff", "kind": "Flagship",
@@ -46,6 +51,31 @@ LANES = {
             "note": text("Owner instruction", "Keep calibration log CB-29 with Noor", 200),
         },
     },
+    "ledger": {
+        "title": "Reconciliation", "short": "Trading & cash", "kind": "USD ledger",
+        "repo": "ledger-reconciliation-reviewer", "manifest": "SOURCE_MANIFEST.json",
+        "entry": "ledger.py", "command": "python3 -ISB reviewer.py serve",
+        "original": "Open ledger editor",
+        "question": "Why did cash fall after a gain?",
+        "intro": "Classify one observed debit, then narrow the trade window. Track what happens to cash and full-period profit separately.",
+        "action": "Reconcile & inspect",
+        "hint": "Use two decimal places. Blank opening means unknown. Blank W1 means no posting was observed. Only complete coverage can establish zero external cash.",
+        "source": "The public ledger computes matched trades and cash in cents. Its package writer and fresh verifier check five packets for a balanced withdrawal. The harness selects all trades or F1 independently of cash coverage.",
+        "limit": "Fictional USD, three sequential long trades, no fees, one optional debit. Only a complete, balanced withdrawal can generate a new receipt. No broker, native host, performance or authenticity claim.",
+        "fields": {
+            "opening": cash("Opening cash", "9327.00", optional=True),
+            "closing": cash("Observed close", "9033.00"),
+            "posting": cash("W1 · debit", "-777.00", debit=True, optional=True),
+            "coverage": choice("Cash evidence", "complete", complete="Complete", partial="Partial"),
+            "scope": choice("Trade window", "full", full="All trades · T0–T8", first="F1 only · T0–T2"),
+            "f1Units": number("F1 units", 35, "", 1, 10000),
+            "f1Entry": cash("F1 entry", "45.00"), "f1Exit": cash("F1 exit", "57.00"),
+            "f2Units": number("F2 units", 17, "", 1, 10000),
+            "f2Entry": cash("F2 entry", "36.00"), "f2Exit": cash("F2 exit", "31.00"),
+            "f3Units": number("F3 units", 37, "", 1, 10000),
+            "f3Entry": cash("F3 entry", "18.00"), "f3Exit": cash("F3 exit", "22.00"),
+        },
+    },
     "buyer": {
         "title": "Buying decisions", "short": "Buyer constraints", "kind": "PoC-1",
         "repo": "buyer-constraints-reviewer", "manifest": "EVIDENCE_BOUNDARIES.md",
@@ -53,9 +83,9 @@ LANES = {
         "original": "Open buyer exercise",
         "question": "Which offer did the buyer change?",
         "intro": "Test the words behind a proposed RAM minimum. Inspect an independent one-item quote for missing charges.",
-        "hint": "Switch the target to A to try an out-of-scope edit. For the quote, compare a blank mandatory charge with an explicit zero.",
+        "hint": "Append “. Cancel that request.” to the statement, keeping the quote unchanged. Check both offers. The price check is separate.",
         "action": "Check proposal",
-        "source": "The public exercise invokes rd1 quantity, utterance, comparator and scope guards. A separate order_cost.parse call checks a fictional one-unit IDR quote with zero additional tax.",
+        "source": "The public exercise checks one complete instruction and its exact RAM limit, then uses rd1 quantity, utterance, comparator and scope guards. A separate order_cost.parse call checks a fictional one-unit IDR quote with zero additional tax.",
         "limit": "The two checks are independent. A parsed price is not an admitted cost. The full assess dependency is absent. No revision store or purchase decision.",
         "fields": {
             "offer": choice("Selected offer", "B", A="A · 12 GB", B="B · 24 GB"),
@@ -73,10 +103,10 @@ LANES = {
         "title": "Applicant cash", "short": "Household residual", "kind": "PoC-2",
         "repo": "applicant-cash-reviewer", "manifest": "SOURCES.json",
         "entry": "examples/reviewer.py", "command": "python3 -B -m examples.reviewer --serve",
-        "original": "Open fee exercise",
-        "question": "Does the monthly cash still fit?",
+        "original": "Open correction comparison",
+        "question": "Is there enough cash at payout and each month?",
         "intro": "Separate the cash received upfront from what remains after recurring household costs.",
-        "hint": "Try 3,910 in existing obligations. Leave the field blank to withhold evidence, or enter 0 to state no debt.",
+        "hint": "A blank obligation here withholds evidence. Zero means no debt. The original correction comparison requires both amounts.",
         "action": "Calculate cash",
         "source": "The public reviewer calls current_scope.contradictions and the extracted loan_math functions. The harness builds a new synthetic record with an eight-month term, deducted fee and zero irregular reserve.",
         "limit": "A positive funding gap means money is missing. Arithmetic can be withheld. No lender decision, scoring or durable applicant store.",
@@ -202,6 +232,10 @@ def validate(lane, data):
         elif field["type"] == "text":
             require(value.isprintable() and value == value.strip()
                     and field["min"] <= len(value) <= field["max"], message)
+        elif field["type"] == "usd":
+            sign = "-" if field["debit"] else ""
+            require(re.fullmatch(sign + r"(0|[1-9][0-9]{0,7})\.[0-9]{2}", value)
+                    and value != "-0.00", message + " Use two decimals and a negative W1.")
         elif field["type"] == "money":
             require(re.fullmatch(r"(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?", value), message)
         elif field["type"] == "date":

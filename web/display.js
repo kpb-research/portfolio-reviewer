@@ -27,11 +27,12 @@ export function link(title, href, classes = '') {
 const number = n => n == null ? 'UNKNOWN' : Number(n).toLocaleString('en-US', {maximumFractionDigits:2});
 const idr = n => n == null ? 'UNKNOWN' : 'IDR ' + number(n);
 const cents = n => n == null ? 'UNKNOWN' : number(n) + ' ¢';
-const usd = n => (n/100).toLocaleString('en-US', {style:'currency', currency:'USD'});
+const usd = n => n == null ? 'UNKNOWN' : (n/100).toLocaleString('en-US', {style:'currency', currency:'USD'});
 const words = value => value.replaceAll('_',' ').toLowerCase();
 const label = value => words(value).replace(/^./, c => c.toUpperCase());
 
 export const empty = {
+  ledger:['Follow one debit', 'Run the ledger, then switch coverage to partial. Compare the known trading profit with the unresolved movement of cash.'],
   outcome:['First file after restart', 'The public kernel will review, correct and reopen the job before releasing the editable Word file.'],
   buyer:['Two separate checks', 'See which offer changed and which charges the quote actually establishes.'],
   applicant:['Upfront and monthly cash', 'Inspect net proceeds, funding gap and monthly household cash on the same worksheet.'],
@@ -42,6 +43,7 @@ export const empty = {
 };
 
 export const primary = {
+  ledger:['review.zip','Review ZIP'],
   outcome:['handoff.docx','Word file'], buyer:['buyer-check.json','Buyer JSON'],
   applicant:['worksheet.json','Worksheet'], sme:['order-ledger.json','Ledger JSON'],
   trading:['synthetic-replay.json','Process JSON'], studio:['comparison.html','Print report'],
@@ -72,7 +74,7 @@ function buyer(r) {
     title:r.proposal.status === 'APPLIED' ? 'Scoped edit applied' : 'Proposal held',
     rows:[['Offer A minimum',change(a)],['Offer B minimum',change(b)],
       ['Other required charge',charge],['Printed total',r.quote ? idr(r.quote.quoted_total) : 'Rejected']],
-    note:r.proposal.reason + '. ' + (r.quoteError ? 'Separately, the parser rejected the quote. See the source response.' :
+    note:r.proposal.reason + ' ' + (r.quoteError ? 'Separately, the parser rejected the quote. See the source response.' :
       r.quote.missing.length ? 'The total cannot establish a missing charge.' :
       'All quote components are present. Cost admission is outside this edition.'),
   };
@@ -82,13 +84,16 @@ function applicant(r) {
   const review = r.review;
   const x = review.arithmetic;
   const gap = x.cash_gap_after_upfront_fees_idr;
+  const monthly = x.monthly_cash_after_stated_costs_idr;
+  const funding = gap === 0 ? 'Exact funding match' : gap < 0 ? 'Funding surplus' : 'Funding gap';
   return {
-    title:label(review.status),
+    title:gap > 0 && monthly < 0 ? 'Short at payout and each month' : label(review.status),
     rows:[['Net after fee', idr(x.net_cash_after_upfront_fees_idr)],
-      [gap < 0 ? 'Funding surplus' : 'Funding gap', idr(gap == null ? null : Math.abs(gap))],
-      ['Monthly cash left',idr(x.monthly_cash_after_stated_costs_idr)],['Credit approval','Not evaluated']],
+      [funding, idr(gap == null ? null : Math.abs(gap))],
+      [monthly < 0 ? 'Monthly shortfall' : 'Monthly cash left', idr(monthly == null ? null : Math.abs(monthly))],
+      ['Credit approval','Not evaluated']],
     note:review.reasons?.length ? 'Quote held. ' + review.reasons.map(label).join(', ') + '.' :
-      gap == null ? 'The calculation withheld arithmetic because evidence is missing or unsupported.' :
+      gap == null || monthly == null ? 'The calculation withheld arithmetic because evidence is missing or unsupported.' :
       'The public adapter also refused a fee change based on a stale revision.',
   };
 }
@@ -142,11 +147,31 @@ function receipt(r) {
   };
 }
 
-const views = {outcome,buyer,applicant,sme,trading,studio,receipt};
+function ledger({period:p,selection:s,receipt,scope}) {
+  const title = {MATCH:'Cash reconciles',UNKNOWN:'Cash evidence incomplete',
+    UNEXPLAINED:'Unexplained difference'}[p.status];
+  const classification = p.flow_cents == null ? 'UNKNOWN' :
+    p.observation_cents == null ? 'No flow' : 'Withdrawal';
+  const period = [['Trading P&L · all three',usd(p.full.net_cents)],
+    ['Balance change',usd(p.change_cents)],['W1 observed',p.observation_cents == null ? 'None' : usd(p.observation_cents)],
+    ['Cash classification',classification],['Net external',usd(p.flow_cents)],
+    ['Explained close',usd(p.explained_cents)],['Residual',usd(p.residual_cents)]];
+  const selected = [[scope === 'first' ? 'F1 only · T0–T2' : 'All trades · T0–T8',usd(s.net_cents)],
+    ['Selected profit factor', s.pf ?? 'UNKNOWN']];
+  const basis = receipt ? 'Five packets verified · ' + receipt.packet + ' · ' + receipt.revision.slice(0,10) :
+    'Calculation only. ' + p.build_limit;
+  return {title, note:basis, rows:[...period,...selected]};
+}
+
+const views = {ledger,outcome,buyer,applicant,sme,trading,studio,receipt};
 
 // Compare matching facts. In particular, a later outcome cannot stand in for entry risk.
 function highlights({lane, result:r}) {
   switch (lane) {
+    case 'ledger':
+      return [['Full trading P&L',usd(r.period.full.net_cents)],['External cash',usd(r.period.flow_cents)],
+        ['Residual',usd(r.period.residual_cents)],['Selected profit',usd(r.selection.net_cents)],
+        ['Selected closes',number(r.selection.count)],['Balance change',usd(r.period.change_cents)]];
     case 'outcome':
       return [['Cobalt',number(r.after.rows[0].value)],['Juniper',number(r.after.rows[1].value)],
         ['Delivered',number(r.after.rows[2].value)],['Approval',label(r.status)]];
@@ -184,9 +209,9 @@ function contrast(previous, record, fields) {
   note.append(make('b', change));
   const prior = new Map(highlights(previous));
   const pairs = highlights(record);
-  const delta = pairs.find(([key,value]) => prior.get(key) !== value);
+  const deltas = pairs.filter(([key,value]) => prior.get(key) !== value);
   const stable = pairs.find(([key,value]) => prior.get(key) === value && value !== 'No proposal');
-  if (delta) note.append(make('p',delta[0] + ' · ' + prior.get(delta[0]) + ' → ' + delta[1]));
+  for (const delta of deltas) note.append(make('p',delta[0] + ' · ' + prior.get(delta[0]) + ' → ' + delta[1]));
   if (stable) note.append(make('p',stable[0] + ' unchanged · ' + stable[1]));
   return note;
 }
@@ -203,6 +228,23 @@ export function renderFacts(packet, previous, fields) {
     row.append(make('dt',key), make('dd',value,value === 'UNKNOWN' ? 'unknown' : ''));
     list.append(row);
   }
+  if (packet.lane === 'ledger') {
+    const trades = make('div',undefined,'fills');
+    for (const t of packet.result.period.trades) {
+      const cell = make('span',t.id);
+      cell.append(make('b',usd(t.net_cents)));
+      trades.append(cell);
+    }
+    list.children[7].classList.add('trade-window');
+    root.append(trades);
+  }
   root.append(make('p', view.note, 'description'),list);
   return view.title;
+}
+
+export function viewsTitle(packet) {
+  const r = packet.result;
+  const title = views[packet.lane](r).title;
+  if (packet.lane !== 'ledger') return title;
+  return title + ' · ' + usd(r.period.closing_cents) + ' close · ' + (r.scope === 'full' ? 'All trades' : 'F1');
 }

@@ -66,6 +66,7 @@
       </div>
       <h1 id="question" tabindex="-1"></h1>
       <p id="intro"></p>
+      <nav id="paths" aria-label="Review paths" hidden></nav>
       <section class="workspace" aria-label="Run an exercise">
         <form id="form" autocomplete="off">
           <div class="pane-title">
@@ -83,6 +84,7 @@
               <option value="missing">Missing opening</option>
             </select>
           </div>
+          <div id="prior-stage" hidden></div>
           <fieldset id="fields" aria-label="Exercise inputs"></fieldset>
           <p id="hint"></p>
           <button id="run" class="button primary" type="submit"></button>

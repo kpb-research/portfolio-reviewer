@@ -32,6 +32,12 @@ const words = value => value.replaceAll('_',' ').toLowerCase();
 const label = value => words(value).replace(/^./, c => c.toUpperCase());
 
 export const empty = {
+  buying:['A local edit, three offers','Check the minimum, delivered cost and eligibility separately. Compare the receipt with the editable case.'],
+  funding:['Two cash balances','A one-time surplus cannot cover recurring costs. Compare the two versions in the native sheet.'],
+  timeline:['Start with intent','Only opening observations are available. The next form opens after recording your intent.'],
+  context:['One new observation','Supply C3 now or keep its value unknown. Your entry is still open.'],
+  entry:['Before the close','Judge the evidence first. The entry file contains no closing data.'],
+  reveal:['An independent ending','Test a different fill and compare the entry seal. An absent fill has no known payoff.'],
   ledger:['Follow one debit', 'Run the ledger, then switch coverage to partial. Compare the known trading profit with the unresolved movement of cash.'],
   outcome:['First file after restart', 'The public kernel will review, correct and reopen the job before releasing the editable Word file.'],
   buyer:['Two separate checks', 'See which offer changed and which charges the quote actually establishes.'],
@@ -43,6 +49,9 @@ export const empty = {
 };
 
 export const primary = {
+  buying:['receipt.json','Buyer receipt'], funding:['sheet.json','Loan sheet'],
+  timeline:['intent.json','Intent JSON'], context:['decision.json','Decision form'],
+  entry:['entry.json','Entry JSON'], reveal:['review.json','Review JSON'],
   ledger:['review.zip','Review ZIP'],
   outcome:['handoff.docx','Word file'], buyer:['buyer-check.json','Buyer JSON'],
   applicant:['worksheet.json','Worksheet'], sme:['order-ledger.json','Ledger JSON'],
@@ -163,11 +172,65 @@ function ledger({period:p,selection:s,receipt,scope}) {
   return {title, note:basis, rows:[...period,...selected]};
 }
 
-const views = {ledger,outcome,buyer,applicant,sme,trading,studio,receipt};
+function buying(r) {
+  const {answer:a, offers:o, ram_edit:edit} = r;
+  const fit = item => label(item.fit) + ' · ' + (item.affordable == null ? 'cost unknown' :
+    item.affordable ? 'in budget' : 'over budget');
+  const rows = [['RAM edit',label(edit.status)]];
+  for (const k of ['A','B','N']) {
+    const item = o[k];
+    rows.push([k + ' · floor ' + item.minimum_ram_gb + ' GB',fit(item)],
+      [k + ' · all-in',idr(item.all_in)]);
+    if (k==='A') rows.push(['A · delivered',idr(item.delivered)]);
+  }
+  const gaps = o.A.evidence_gaps.join(' ');
+  return {title:label(a.status) + (a.selected.length ? ' · ' + a.selected.join(' + ') : ''),
+    note:[edit.reason,gaps,a.next,'No purchase authorized.'].filter(Boolean).join(' '),rows};
+}
+
+function funding(r) {
+  const before = r.original, now = r.result.cash;
+  const cash = (obj,key) => idr(obj[key]);
+  const gap = now.funding_margin_idr, left = now.monthly_remaining_idr;
+  const verdict = (n,what) => n == null ? what + ' unknown' :
+    n < 0 ? what + ' short' : n === 0 ? what + ' exact' : what + ' positive';
+  return {title:verdict(gap,'Payout') + ' · ' + verdict(left,'month'),
+    rows:[['Original margin',cash(before,'funding_margin_idr')],['Original month',cash(before,'monthly_remaining_idr')],
+      ['Received',idr(now.received_idr)],['Separate fees',idr(now.separate_fees_idr)],
+      ['Net after fees',idr(now.net_idr)],['Funding margin',idr(gap)],['Monthly cash',idr(left)],
+      ['Sheet versions',String(r.versions)],['Approval',label(r.result.approval)]],
+    note:label(r.result.state) + ' · ' + (r.result.checks.map(c=>label(c.code)).join(' · ') ||
+      'Check the evidence before proceeding.') + '. A negative value means a shortfall. Zero leaves no buffer.'};
+}
+
+function staged(r) {
+  const c3 = r.observations.find(item=>item.id==='C3');
+  const e = r.entry;
+  const rows = [['Episode',r.label],['Intent at t11',label(r.intent)],
+    ['Entry price',cents(r.plan.entry)],['C3 at t12',r.stage==='timeline' ? 'Not admitted' : number(c3?.value)]];
+  if (e) rows.push(['Action check',label(e.process.action_review)],['Risk budget',cents(e.budget)],
+    ['Risk used',e.used==null ? 'No position' : cents(e.used)],['Entry seal',r.entrySeal.slice(0,12)],
+    ['Net outcome',r.outcome.state==='NO_POSITION' ? 'No position' : cents(r.outcome.net)]);
+  const flags = e?.flags.map(label).join(' · ');
+  const note = r.stage === 'reveal' ?
+    'The original entry matched on replay. No real order or execution.' :
+    'Closing evidence has not been read. Keep this stage with Save run to resume it later.';
+  return {title:({timeline:'Intent recorded', context:'Context admitted', entry:'Entry locked',
+    reveal:label(r.outcome?.state || 'UNKNOWN')})[r.stage], rows,
+    note:(flags ? flags + '. ' : '') + note};
+}
+
+const views = {buying,funding,timeline:staged,context:staged,entry:staged,reveal:staged,ledger,outcome,buyer,applicant,sme,trading,studio,receipt};
 
 // Compare matching facts. In particular, a later outcome cannot stand in for entry risk.
 function highlights({lane, result:r}) {
   switch (lane) {
+    case 'buying': return [['A cost',idr(r.offers.A.all_in)],['A minimum',number(r.offers.A.minimum_ram_gb)],
+      ['B minimum',number(r.offers.B.minimum_ram_gb)],['B cost',idr(r.offers.B.all_in)],['Selected',r.answer.selected.join(' + ') || 'None']];
+    case 'funding': return [['Margin',idr(r.result.cash.funding_margin_idr)],['Monthly cash',idr(r.result.cash.monthly_remaining_idr)]];
+    case 'timeline': case 'context': case 'entry': case 'reveal':
+      return [['Entry price',cents(r.plan.entry)],['Entry risk',cents(r.entry?.used)],['Net',cents(r.outcome?.net)]];
+
     case 'ledger':
       return [['Full trading P&L',usd(r.period.full.net_cents)],['External cash',usd(r.period.flow_cents)],
         ['Residual',usd(r.period.residual_cents)],['Selected profit',usd(r.selection.net_cents)],
@@ -199,6 +262,7 @@ function highlights({lane, result:r}) {
 
 function contrast(previous, record, fields) {
   if (!previous || previous.lane !== record.lane) return null;
+  if (fields.trail && previous.inputs.trail !== record.inputs.trail) return null;
   const changed = Object.keys(fields).filter(k => previous.inputs[k] !== record.inputs[k]);
   if (!changed.length) return null;
   const note = make('div', undefined, 'compare');

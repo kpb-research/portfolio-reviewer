@@ -9,12 +9,14 @@ root = Path.cwd()
 sys.path.insert(0, str(root))
 lane = sys.argv[1]
 
-if lane == "trading":
-    from review import Handler, Run
+if lane in ("trading", "timeline"):
+    from review import Handler, Run, Timeline
+elif lane == "funding":
+    from preparation.server import Handler
 elif lane == "ledger":
     from reviewer import Handler, LocalServer, replay
     replay.saved()
-elif lane == "buyer":
+elif lane in ("buyer", "buying"):
     from examples.reviewer_exercise import Handler
 elif lane in ("applicant", "sme"):
     from examples.reviewer import Handler
@@ -71,8 +73,8 @@ class LocalHandler(Handler):
 server_type = LocalServer if lane == "ledger" else HTTPServer
 with server_type(("127.0.0.1", 0), LocalHandler) as service:
     service.authority = "127.0.0.1:" + str(service.server_port)
-    if lane == "trading":
-        service.run = Run()
+    if lane in ("trading", "timeline"):
+        service.run = Run(Timeline(root / "example")) if lane == "timeline" else Run()
     thread = threading.Thread(target=service.serve_forever, daemon=True)
     thread.start()
     print(service.server_port, flush=True)

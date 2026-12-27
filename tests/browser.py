@@ -458,6 +458,146 @@ def ordering(page, root):
           flush=True)
 
 
+DECISIONS = dict(buying="receipt.json", funding="sheet.json", timeline="intent.json",
+                 context="decision.json", entry="entry.json", reveal="review.json")
+
+
+def decisions(page, root):
+    run = page.locator("#run")
+    links = page.locator("#result a[download]")
+
+    def open_path(key, original_selector):
+        choose(page, "outcome")
+        page.locator(f'#paths a[href="#{key}"]').press("Enter")
+        expect(page.locator(f'#paths a[href="#{key}"]')).to_have_attribute("aria-current", "page")
+        within(page)
+        with page.context.expect_page() as event:
+            page.locator("#original").click()
+        app = event.value
+        expect(app.locator(original_selector)).to_be_visible()
+        check(urlsplit(app.url).hostname == "127.0.0.1", "Original left loopback")
+        app.close()
+
+    def edit(**fields):
+        for k, v in fields.items():
+            page.locator("#input-" + k).fill(str(v))
+            expect(links).to_have_count(0)
+
+    def submit():
+        with page.expect_response("**/api/run") as response:
+            run.press("Enter")
+        expect(page.locator("#status")).to_have_text("Fresh run")
+        return response.value.json()["result"]
+
+    def save(key):
+        dest = root / key
+        dest.mkdir()
+        within(page)
+        filename = DECISIONS[key]
+        with page.expect_download() as event:
+            links.first.press("Enter")
+        event.value.save_as(dest / filename)
+        raw = download(page, '#result a[download$=".kpb.json"]', dest / "saved.kpb.json")
+        packet = json.loads(raw)
+        first = (dest / filename).read_bytes()
+        artifact = packet["artifacts"][filename]
+        check(packet["lane"] == key and first == b64decode(artifact["base64"]) and
+              sha256(first).hexdigest() == artifact["sha256"] and event.value.suggested_filename ==
+              key + "-" + packet["revision"][:12] + "-" + filename, "Stale first file " + key)
+        inputs = download(page, '#result a[download$="-inputs.json"]', dest / "cli-inputs.json")
+        check(json.loads(inputs) == packet["inputs"], "Input mismatch " + key)
+        page.screenshot(path=dest / "result.png", full_page=True)
+        page.locator("#result .inspect").click()
+        expect(page.locator("#dialog")).to_contain_text(packet["revision"])
+        page.keyboard.press("Escape")
+        print(key, packet["revision"][:12], "first file, inputs and revision checked", flush=True)
+        return packet
+
+    def advance(field):
+        page.locator("#result .continue").press("Enter")
+        expect(page.locator("#input-" + field)).to_be_focused()
+        expect(page.locator("#prior-stage")).to_contain_text("Elm-42")
+        expect(links).to_have_count(0)
+
+    open_path("buying", "#editor #evaluate")
+    request = "For offer A, I require RAM at least 29 GB"
+    edit(words=request, quote="RAM at least 29 GB", amount=29)
+    applied = submit()
+    check(applied["offers"]["A"]["fit"] == "FAIL" and applied["offers"]["A"]["minimum_ram_gb"] == 29,
+          "RAM floor missed")
+    page.locator("#input-target").select_option("B")
+    expect(links).to_have_count(0)
+    check(submit()["ram_edit"]["status"] == "HELD", "Mismatched offer applied")
+    page.locator("#input-target").select_option("A")
+    edit(words=request + ". Withdraw my request.")
+    held = submit()
+    check(held["ram_edit"]["status"] == "HELD" and held["offers"]["B"] == applied["offers"]["B"]
+          and held["offers"]["A"]["all_in"] == 8035000 and held["offers"]["A"]["minimum_ram_gb"] == 16,
+          "Withdrawal changed unrelated facts")
+    check(save("buying")["result"] == held, "Stale receipt")
+
+    open_path("funding", "#example")
+    edit(fee=270001, debt=2050000)
+    def margins():
+        cash = submit()["result"]["cash"]
+        return cash["funding_margin_idr"], cash["monthly_remaining_idr"]
+    check(margins() == (-1, 0), "Payout shortfall")
+    edit(fee=270000)
+    check(margins() == (0, 0), "Exact coverage")
+    edit(debt="")
+    check(margins()[1] is None, "Missing obligations became zero")
+    edit(debt=-1)
+    run.press("Enter")
+    expect(links).to_have_count(0)
+    check(not page.locator("#input-debt").evaluate("el=>el.checkValidity()"), "Negative obligations accepted")
+    edit(debt=0)
+    check(margins() == (0, 2050000), "Zero obligations")
+    check(save("funding")["inputs"]["debt"] == 0, "Stale sheet")
+
+    open_path("timeline", "h1:text-is('Read the setup')")
+    expect(page.locator("#input-fill,#input-c3,#input-m13")).to_have_count(0)
+    edit(label="Elm-42", units=4, basis="C3")
+    run.press("Enter")
+    expect(page.locator("#status")).to_have_text("No download")
+    expect(links).to_have_count(0)
+    edit(basis="F3,S3,C2")
+    submit()
+    check(set(save("timeline")["artifacts"]) == {"plan.json", "intent.json"}, "Early context")
+    advance("c3")
+    edit(c3=327)
+    submit()
+    check(save("context")["result"]["observations"][-1]["known"] == 12, "Wrong observation order")
+    advance("reading")
+    expect(page.locator("#input-fill,#input-m13")).to_have_count(0)
+    edit(basis="F3,S3,C3")
+    submit()
+    entry = save("entry")
+    check(entry["result"]["entry"]["used"] == 136 and "close.json" not in entry["artifacts"],
+          "Risk or disclosure at entry")
+    advance("late")
+    check(submit()["outcome"]["net"] is None, "Unproved payoff")
+    edit(fill=2194)
+    check(submit()["outcome"]["net"] == 112, "Fill calculation")
+    closed = save("reveal")
+    check(closed["artifacts"]["entry.json"] == entry["artifacts"]["entry.json"], "Rewritten entry")
+
+
+def resume_decisions(page, root):
+    for key, name in reversed(DECISIONS.items()):
+        folder = root / key
+        with page.expect_file_chooser() as file:
+            page.locator("#open-file").press("Enter")
+        file.value.set_files(folder / "saved.kpb.json")
+        expect(page.locator("#status")).to_have_text("Reopened & verified")
+        expect(page.locator('#paths a[aria-current="page"]')).to_have_count(1)
+        first = download(page, f'#result a[download$="-{name}"]', folder / ("reopened-" + name))
+        raw = download(page, '#result a[download$=".kpb.json"]', folder / "reopened.kpb.json")
+        check(first == (folder / name).read_bytes() and raw == (folder / "saved.kpb.json").read_bytes(),
+              "Changed after restart " + key)
+        within(page)
+    print("six decision stages reopened with identical first files and records", flush=True)
+
+
 def restart(page, root, url):
     page.goto(url + "launch/outcome")
     expect(page.locator('[data-action="file"]')).to_be_visible()
@@ -555,6 +695,7 @@ def check_browser(play, root, width, executable):
             page.locator("#versions").click()
             expect(page.locator("#dialog details")).to_have_count(10)
             page.keyboard.press("Escape")
+            decisions(page, root)
             for key in EDITS:
                 exercise(page, root / key, key)
                 original(page, key, root / key)
@@ -573,10 +714,13 @@ def check_browser(play, root, width, executable):
         with service(urlsplit(url).port) as same_url, context() as ctx:
             check(url == same_url, "Restart changed origin")
             restart(ctx.pages[0], root, url)
+            resume_decisions(ctx.pages[0], root)
     check(not errors and not outside, f"Page errors {errors}, unexpected network {outside}")
     return {"width":width, "chromium":version, "lanes":list(EDITS), "outsideRequests":outside,
-            "firstFilePairs":len(PRIMARY), "portablePairs":len(EDITS),
-            "controls":["delayed run","delayed reopen","pending Recent chooser","mismatched response","oversize decimal",
+            "decisionModes":list(DECISIONS), "firstFilePairs":len(PRIMARY)+len(DECISIONS),
+            "portablePairs":len(EDITS)+len(DECISIONS),
+            "controls":["target and withdrawal","invalid, missing and zero obligations",
+                        "early C3 refused","entry before close","fill vs unknown","delayed run","delayed reopen","pending Recent chooser","mismatched response","oversize decimal",
                         "keyboard recovery","CLI import","damaged record","long source and replacement"],
             "pageErrors":errors, "restarted":["browser","server"], "result":"PASS_SCOPED"}
 

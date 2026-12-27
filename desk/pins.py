@@ -30,7 +30,10 @@ def pins():
     raw = read(CONTRACTS / "integration.txt")
     require(sha(raw) == "acf6a0de09b35f7c3d13533b7433637d73a37ddf3ab929c13f35d2c75ae9ebda",
             "Integration pins changed.")
-    for line in raw.decode().splitlines():
+    updates = read(CONTRACTS / "decisions.txt")
+    require(sha(updates) == "df3e070628f6f07ec47b78d7c29b60ac04ee5af1130eaff9d11e78c92cb43f44",
+            "Decision source pins changed.")
+    for line in (raw.decode().splitlines() + updates.decode().splitlines()):
         repo, commit, tree = line.split()
         original[repo] = {"repository": f"{OWNER}/{repo}", "commit": commit, "tree": tree}
     require(len(original) == 10, "Incomplete release source set.")

@@ -2,6 +2,7 @@
 from contextlib import closing, redirect_stdout
 from copy import deepcopy
 import http.client
+import os
 from io import StringIO
 from pathlib import Path
 import random
@@ -98,12 +99,12 @@ class Integrity(unittest.TestCase):
     def test_exact_tree_and_mapped_bytes(self):
         sources = verify_sources()
         self.assertEqual(len(sources), 10)
-        # The applicant overlay adds tests/test_corrections.py and its SHA256SUMS row.
-        self.assertEqual(sources["applicant-cash-reviewer"]["files"], 15)
-        self.assertEqual(sources["applicant-cash-reviewer"]["checksumRows"], 14)
+        # The preparation worksheet adds its own documented files.
+        self.assertEqual(sources["applicant-cash-reviewer"]["files"], 33)
+        self.assertEqual(sources["applicant-cash-reviewer"]["checksumRows"], 32)
         self.assertEqual([sum(s[key] for s in sources.values())
                           for key in ["files","checksumRows","rangeHashes","blobIds"]],
-                         [182,156,99,15])
+                         [223,180,99,15])
 
     def test_changed_or_missing_browser_assets(self):
         from desk.core import build_id
@@ -409,7 +410,7 @@ class Evidence(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name)
-        cls.ref = cls.root / "reference"
+        cls.ref = Path(os.environ.get("KPB_KEEP_SMOKE", cls.root / "reference"))
         with redirect_stdout(StringIO()):
             smoke(cls.ref)
 
@@ -460,6 +461,125 @@ class Evidence(unittest.TestCase):
         records["gain"]["result"]["entry"]["unit"] += 1
         with self.assertRaisesRegex(Refused,"unexpected change"):
             assess(plan_data, records)
+
+
+class Decisions(unittest.TestCase):
+    def roundtrip(self, lane, **changes):
+        packet = run(lane, defaults(lane) | changes)
+        self.assertEqual(reopen(pretty(packet)), packet)
+        return packet, unpack(packet)
+
+    def test_offer_guard_and_verifiable_first_file(self):
+        doc, files = self.roundtrip("buying")
+        receipt = decode(files["receipt.json"])
+        self.assertIsNone(receipt["proof"])
+        self.assertEqual(receipt["payload"]["case"], decode(files["case.json"]))
+        self.assertEqual(receipt["payload"]["result"]["answer"], doc["result"]["answer"])
+        self.assertEqual(receipt["revision"], doc["result"]["revision"])
+        self.assertFalse(doc["result"]["answer"]["purchase_authorized"])
+        for edits in (dict(target="B"), dict(quote="RAM at least 26 GB"),
+                      dict(words=doc["inputs"]["words"] + ". No longer needed.")):
+            other = run("buying", doc["inputs"] | edits)
+            self.assertEqual(other["result"]["ram_edit"]["status"], "HELD")
+            self.assertEqual(doc["result"]["offers"]["B"], other["result"]["offers"]["B"])
+            self.assertEqual(other["result"]["offers"]["A"]["minimum_ram_gb"], 16)
+        other["artifacts"] = doc["artifacts"]
+        with self.assertRaises(Refused):
+            reopen(reseal(other))
+
+    def test_worksheet_evidence_and_native_lineage(self):
+        doc, files = self.roundtrip("funding")
+        sheet = decode(files["sheet.json"])
+        first, last = sheet["versions"]
+        self.assertEqual(first["digest"], last["previous"])
+        self.assertEqual(doc["result"]["revision"], last["digest"])
+        self.assertEqual(sheet["result"]["cash"]["monthly_remaining_idr"], -50000)
+        self.assertEqual(sheet["result"]["cash"]["funding_margin_idr"], 60000)
+        self.assertEqual({c["field"] for c in sheet["changes"]}, {"quote.fees", "obligations.observed"})
+        for field in ("debt", "fee"):
+            for invalid in (-1, True, "0"):
+                with self.assertRaises(Refused):
+                    run("funding", doc["inputs"] | {field:invalid})
+            missing = run("funding", doc["inputs"] | {field:None})
+            zero = run("funding", doc["inputs"] | {field:0})
+            self.assertIsNone(missing["result"]["result"]["cash"]["funding_margin_idr"])
+            self.assertIsNotNone(zero["result"]["result"]["cash"]["funding_margin_idr"])
+        for evidence in ("mismatch", "estimate", "expired"):
+            r = run("funding", doc["inputs"] | dict(evidence=evidence))
+            self.assertIsNone(r["result"]["result"]["cash"]["funding_margin_idr"])
+        doc["inputs"]["fee"] = 0
+        with self.assertRaises(Refused):
+            reopen(reseal(doc))
+
+    def test_actual_sheet_refuses_stale_and_rewritten_versions(self):
+        _, files = self.roundtrip("funding")
+        command = """import sys
+sys.path.insert(0,sys.argv[1])
+from preparation.sheet import read_json, reopen, correct
+from p2slice.wire import Invalid
+s = read_json(sys.stdin.buffer.read())
+reopen(s)
+try: correct(s,s["versions"][0]["digest"],{"quote.fees":1})
+except Invalid as e: print(e.code)
+s["versions"][0]["draft"]["quote"]["fees"] = 4
+try: reopen(s)
+except Invalid as e: print(e.code)
+"""
+        p = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", command,
+                            SOURCES / "applicant-cash-reviewer"], capture_output=True,
+                           check=True, input=files["sheet.json"])
+        self.assertEqual(p.stdout.splitlines(), [b"STALE_REVISION", b"BROKEN_LINK"])
+
+    def test_only_ordered_stages_and_executable_replay(self):
+        p, initial = self.roundtrip("timeline")
+        self.assertEqual(set(initial), {"intent.json", "plan.json"})
+        self.assertNotIn("C3", [v["id"] for v in p["result"]["observations"]])
+        with self.assertRaises(Refused):
+            run("timeline", p["inputs"] | {"basis":"C3"})
+        with self.assertRaises(Refused):
+            run("timeline", p["inputs"] | {"fill":7})
+        c, context = self.roundtrip("context", trail=p["result"]["continuation"])
+        with self.assertRaises(Refused):
+            run("entry", defaults("entry") | dict(trail=c["result"]["continuation"], basis="C3"))
+        e, entry = self.roundtrip("entry", trail=c["result"]["continuation"])
+        self.assertNotIn("close.json", entry)
+        self.assertIsNone(e["result"]["outcome"]["net"])
+        self.assertEqual(e["result"]["entry"]["used"], 170)
+        trail = e["result"]["continuation"]
+        z, final = self.roundtrip("reveal", trail=trail, fill=2166, late=332)
+        self.assertEqual(z["result"]["outcome"]["net"], 0)
+        self.assertEqual(z["result"]["entry"], e["result"]["entry"])
+        self.assertEqual(entry["entry.json"], final["entry.json"])
+        self.assertEqual(initial["plan.json"], context["plan.json"])
+        for layer in (0,1,2):
+            bad = decode(trail.encode())
+            bad[layer]["seal"] = "0" * 64
+            with self.assertRaises(Refused):
+                run("reveal", z["inputs"] | dict(trail=canonical(bad).decode()))
+        with self.assertRaises(Refused):
+            run("reveal", z["inputs"] | dict(trail=c["result"]["continuation"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name,data in final.items():
+                (root/name).write_bytes(data)
+            script = SOURCES / "trading-process-reviewer" / "review.py"
+            for name in ("entry.json", "review.json"):
+                cmd = [sys.executable, "-I", "-B", script, "replay", root/name, "--source", root]
+                self.assertEqual(subprocess.check_output(cmd), final[name])
+            ending = decode(final["close.json"])
+            ending["marks"].reverse()
+            (root/"close.json").write_bytes(pretty(ending))
+            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+
+    def test_late_fact_and_fill_conflict(self):
+        p = run("timeline", defaults("timeline"))
+        c = run("context", dict(trail=p["result"]["continuation"], c3=333))
+        e = run("entry", defaults("entry") | dict(action="pass", trail=c["result"]["continuation"]))
+        x = defaults("reveal") | dict(trail=e["result"]["continuation"])
+        for forbidden in (dict(late=350), dict(fill=2170)):
+            with self.assertRaises(Refused):
+                run("reveal", x | forbidden)
+        self.assertEqual(run("reveal", x)["result"]["outcome"]["state"], "NO_POSITION")
 
 
 class CurrentPublic(unittest.TestCase):

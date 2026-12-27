@@ -6,7 +6,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from .catalog import LANES, validate
+from .catalog import EXERCISES as LANES, MODES, STAGES, validate
 from .core import (PYTHON, ROOT, SOURCES, build_id, canonical, decode, node, pretty,
                    process, read, require, runtime, same, sha)
 from .pins import pins, verify_sources
@@ -17,6 +17,8 @@ BRIDGES = ROOT / "bridges"
 
 def command(lane):
     src = SOURCES / LANES[lane]["repo"]
+    if lane in MODES:
+        return [*PYTHON, BRIDGES / "decisions.py", src, lane]
     if lane == "ledger":
         return [*PYTHON, BRIDGES / "reconciliation.py", src]
     if lane in ("outcome", "studio"):
@@ -25,6 +27,13 @@ def command(lane):
 
 
 def expected_files(lane, result):
+    if lane == "buying":
+        return {"case.json", "receipt.json"}
+    if lane == "funding":
+        return {"sheet.json"}
+    if lane in STAGES:
+        return set(("plan.json", "intent.json", "context.json", "decision.json",
+                    "entry.json", "close.json", "review.json")[:(2,4,5,7)[STAGES.index(lane)]])
     if lane == "outcome":
         return {"state.json"} if result["status"] == "HELD" else {"state.json", "handoff.docx"}
     if lane == "ledger":
@@ -144,7 +153,7 @@ def reopen(raw):
     lane, inputs, result = packet["lane"], packet["inputs"], packet["result"]
     environment = runtime()
     same(envelope(lane, inputs, result, files, environment), packet,
-         "Runtime, source version or harness changed.")
+         "Runtime, source version or harness changed. Open this file in its original edition with the same runtime.")
     verify_sources()
     actual, rerun = invoke(lane, inputs)
     same(actual, result, "Saved verdict differs from fresh source execution.")

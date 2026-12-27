@@ -509,10 +509,28 @@ def check_browser(play, root, width, executable):
     with tempfile.TemporaryDirectory(prefix="kpb-headless-") as temp:
         def context():
             env = {**os.environ, "HOME": temp, "XDG_CACHE_HOME": temp, "XDG_CONFIG_HOME": temp}
+            excluded = ["--enable-unsafe-swiftshader", "--disable-infobars",
+                        "--unsafely-disable-devtools-self-xss-warnings"]
             ctx = play.chromium.launch_persistent_context(
                 str(Path(temp) / "profile"), headless=True, chromium_sandbox=True, executable_path=executable,
+                args=["--enable-automation", "--disable-sync", "--disable-background-networking"],
+                ignore_default_args=excluded,
                 viewport=dict(width=width, height=900), locale="en-US", env=env,
                 accept_downloads=True, service_workers="block")
+            # Verify both launches before navigating. Keep profile paths and flags out of logs.
+            try:
+                session = ctx.browser.new_browser_cdp_session()
+                flags = session.send("Browser.getBrowserCommandLine")["arguments"]
+                session.detach()
+                forbidden = ("--no-sandbox", "--disable-setuid-sandbox", "--disable-web-security",
+                             "--ignore-certificate-errors", "--remote-debugging-port", *excluded)
+                check("--remote-debugging-pipe" in flags and "--enable-automation" in flags
+                      and not any(arg.startswith(forbidden) for arg in flags)
+                      and [arg for arg in flags if arg.startswith("--user-data-dir=")]
+                      == [f"--user-data-dir={Path(temp) / 'profile'}"], "Unexpected browser launch")
+            except Exception:
+                ctx.close()
+                raise
             ctx.set_default_timeout(9000)
             def restrict(route):
                 url = urlsplit(route.request.url)
@@ -567,10 +585,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="New evidence directory")
     parser.add_argument("--widths", type=int, nargs="+", default=[1366,390])
+    parser.add_argument("--bundled-chromium", action="store_true",
+                        help="Use the full Chromium build installed by this Playwright version.")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     executable = os.environ.get("CHROMIUM_PATH") or shutil.which("chromium")
     with sync_playwright() as playwright:
+        if args.bundled_chromium:
+            executable = playwright.chromium.executable_path
         rows = [check_browser(playwright, args.out / str(w), w, executable) for w in args.widths]
     hashes = {p.relative_to(args.out).as_posix():sha256(p.read_bytes()).hexdigest()
               for p in args.out.rglob("*") if p.is_file()}

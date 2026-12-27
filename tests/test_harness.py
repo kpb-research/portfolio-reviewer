@@ -98,9 +98,12 @@ class Integrity(unittest.TestCase):
     def test_exact_tree_and_mapped_bytes(self):
         sources = verify_sources()
         self.assertEqual(len(sources), 10)
+        # The applicant overlay adds tests/test_corrections.py and its SHA256SUMS row.
+        self.assertEqual(sources["applicant-cash-reviewer"]["files"], 15)
+        self.assertEqual(sources["applicant-cash-reviewer"]["checksumRows"], 14)
         self.assertEqual([sum(s[key] for s in sources.values())
                           for key in ["files","checksumRows","rangeHashes","blobIds"]],
-                         [181,155,99,15])
+                         [182,156,99,15])
 
     def test_changed_or_missing_browser_assets(self):
         from desk.core import build_id

@@ -31,7 +31,9 @@ def package(dest):
               "RUNTIME.sha256", "tools/release.py"}
     allowed = set(files) | extras | {"RELEASE.json"}
     paths = {p.decode() for p in git("ls-files", "-z", "--", ".").split(b"\0") if p}
-    require(paths == allowed, f"Unreviewed package inventory: {paths ^ allowed}")
+    # CI is tracked and required in the checkout, never shipped in the runnable ZIP.
+    tracked = allowed | {".github/workflows/reproducibility.yml"}
+    require(paths == tracked, f"Unreviewed package inventory: {paths ^ tracked}")
     commit = git("rev-parse", "HEAD").decode().strip()
     tree = git("rev-parse", "HEAD^{tree}").decode().strip()
     base = pins()["portfolio-reviewer"]
@@ -43,7 +45,7 @@ def package(dest):
     identity = {"format":"kpb.portfolio-release/2", "commit":commit, "tree":tree, "base":base,
                 "harnessSha256":build_id(), "publicSourcesIncluded":False}
     stamp = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
-    contents = {name:git("show", commit + ":" + prefix + name) for name in sorted(paths)}
+    contents = {name:git("show", commit + ":" + prefix + name) for name in sorted(allowed)}
     for name, raw in contents.items():
         require(raw == read(ROOT / name), f"Working file differs from Git: {name}")
     contents["BASE_RELEASE.json"] = contents.pop("RELEASE.json")

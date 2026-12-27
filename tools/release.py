@@ -42,7 +42,13 @@ def package(dest):
                    "contracts/independent.json", "contracts/MAPPING.md", "contracts/ACCEPTANCE.md"):
         require(not git("diff", "--name-only", base["commit"], commit, "--", frozen),
                 "Published baseline changed: " + frozen)
-    identity = {"format":"kpb.portfolio-release/2", "commit":commit, "tree":tree, "base":base,
+    baseline = "937de4ac60a4898bc176705b27aff9bbfd7f305b"
+    git("merge-base", "--is-ancestor", baseline, commit)
+    frozen_contracts = git("ls-tree", "-r", "--name-only", baseline, "contracts").decode().splitlines()
+    require(not git("diff", "--name-only", baseline, commit, "--", *frozen_contracts),
+            "Earlier published contracts changed")
+    identity = {"format":"kpb.portfolio-release/3", "integrationBase": {
+        "commit":baseline, "tree":git("rev-parse", baseline+"^{tree}").decode().strip()}, "commit":commit, "tree":tree, "base":base,
                 "harnessSha256":build_id(), "publicSourcesIncluded":False}
     stamp = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
     contents = {name:git("show", commit + ":" + prefix + name) for name in sorted(allowed)}

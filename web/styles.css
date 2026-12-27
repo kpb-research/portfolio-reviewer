@@ -354,3 +354,23 @@ details code {font-size:12px}
   .tools {gap:4px}
   .recent-item {display:flex;flex-direction:column}
 }
+
+/* The rail continues to count exercises. Each exercise can have more than one path. */
+#paths {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:19px 0 0}
+#paths span {font-size:13px;color:var(--slate);margin-right:5px}
+#paths a {background:var(--white);border:1px solid #c8d0de;border-radius:7px;
+  color:var(--blue-dark);font-size:14px;font-weight:600;text-decoration:none;padding:9px 13px}
+#paths a:hover {background:var(--tint)}
+#paths [aria-current=page] {background:var(--blue);color:white;border-color:var(--blue)}
+.steps {flex:1 0 100%;display:flex;list-style:none;gap:5px;margin:10px 0 0;padding:0}
+.steps li {flex:1;border-top:3px solid var(--rule);padding:7px 0 0;font-size:13px;color:var(--slate)}
+.steps [aria-current] {border-color:var(--blue);font-weight:700;color:var(--blue-dark)}
+#prior-stage {padding:14px 16px;margin-bottom:20px;border-left:3px solid var(--blue);background:var(--pale);
+  overflow-wrap:anywhere;font-size:14px;font-variant-numeric:tabular-nums}
+#prior-stage p {margin:4px 0 0;color:var(--slate)}
+.continue {display:flex;width:100%;justify-content:space-between;margin-top:18px}
+@media(max-width:555px) {
+  #paths span {width:100%}
+  #paths a {font-size:13px;padding:9px 10px;min-height:42px}
+  .steps li {font-size:12px}
+}

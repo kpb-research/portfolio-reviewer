@@ -9,7 +9,7 @@ import threading
 from urllib.parse import urlsplit
 from zipfile import BadZipFile
 
-from .catalog import LANES, validate
+from .catalog import EXERCISES as LANES, STAGES, validate
 from .core import (LIMIT, PYTHON, ROOT, SOURCES, Refused, build_id, clean_env, decode,
                    pretty, read, require, runtime, sha)
 from .pins import verify_sources, historical_pins
@@ -45,6 +45,8 @@ def launchers():
 
     def open_app(key, proof):
         require(key in LANES, "Unknown public demo")
+        if key in STAGES:
+            key = "timeline"
         if key in LOCAL_APPS:
             return "/original/" + key + "/" + LOCAL_APPS[key][0]
         with lock:
@@ -64,7 +66,7 @@ def launchers():
                 except queue.Empty as exc:
                     raise Refused("Timed out starting original UI") from exc
                 require(port.isdigit() and 0 < int(port) < 65536, "Original UI failed to start")
-                link = "http://127.0.0.1:" + port.decode() + "/"
+                link = "http://127.0.0.1:" + port.decode() + ("/compare/" if key == "buying" else "/")
                 children[key] = child, link
                 return link
             finally:

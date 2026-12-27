@@ -17,6 +17,9 @@ PLAN_DIGEST = "4d89afab604a2a2ecffc067d8776da61c50670c57a657100519c720390324861"
 LEAP_DIGEST = "370d41b3862ab3fec7128cb28fb12942499160d6b6a25bd67ce17da61a6769e9"
 
 
+DECISION_DIGEST = "a6265bb2c1be437d3fa4b5fc2c69f7b42965b7adb3b133325fdcf1aaae2db676"
+
+
 def plan():
     data = read(CONTRACTS / "evidence.json")
     require(sha(data) == PLAN_DIGEST, "Smoke plan changed.")
@@ -25,9 +28,14 @@ def plan():
     contract, delta = decode(data), decode(supplement)
     for key in ("cases", "preserve"):
         contract[key].extend(delta[key])
+    extension = read(CONTRACTS / "decisions.json")
+    require(sha(extension) == DECISION_DIGEST, "Decision plan changed.")
+    additions = decode(extension)
+    for key in ("cases", "preserve"):
+        contract[key].extend(additions[key])
     ids = [case["id"] for case in contract["cases"]]
-    require(len(ids) == len(set(ids)) == 57, "Incomplete or duplicate case set")
-    contract["format"] = "kpb.smoke/2"
+    require(len(ids) == len(set(ids)) == 75, "Incomplete or duplicate case set")
+    contract["format"] = "kpb.smoke/3"
     return contract
 
 
@@ -40,7 +48,7 @@ def regressions():
     results = {}
     suites = {
         "buyer": (31, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
-        "applicant": (18, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
+        "applicant": (46, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
         "sme": (12, [], ["-m", "unittest", "discover", "-s", "tests", "-v"]),
         "receipt": (8, ["continuation"], ["-m", "unittest", "-v", "test_update", "test_cli"]),
         "trading": (14, [], ["-I", "test_review.py"]),
@@ -53,6 +61,10 @@ def regressions():
                 f"Unexpected {lane} regression summary")
         results[lane] = {"tests": count, "command": "python3 " + " ".join(cmd[1:]),
                          "cwd": "/".join(path) or "."}
+    timeline = process([*PYTHON, "test_timeline.py"], cwd=source("trading"), timeout=90)
+    require(re.search(r"^Ran 10 tests in .+\s+OK\s*$", timeline.stderr.decode(), re.M),
+            "Unexpected timeline regression summary")
+    results["timeline"] = {"tests": 10, "command": "python3 -ISB test_timeline.py"}
     for script, count in (("test_verify.py", 10), ("test_reviewer.py", 12)):
         result = process([*PYTHON, script], cwd=source("ledger"), timeout=90)
         require(re.search(rf"^Ran {count} tests in .+\s+OK\s*$", result.stderr.decode(), re.M),
@@ -110,13 +122,22 @@ def field(obj, path):
     return obj
 
 
+def inputs_for(case, packets):
+    draft = defaults(case["lane"]) | case.get("set", {})
+    if "after" in case:
+        previous = packets[case["after"]]["result"]
+        same(previous["next"], case["lane"], "Out-of-order plan")
+        draft["trail"] = previous["continuation"]
+    return draft
+
+
 def assess(contract, packets):
     observations = {}
     for case in contract["cases"]:
         name, lane = case["id"], case["lane"]
         record = packets[name]
         require(record["lane"] == lane, f"Wrong exercise in {name}")
-        same(record["inputs"], defaults(lane) | case.get("set", {}), f"Wrong inputs in {name}")
+        same(record["inputs"], inputs_for(case, packets), f"Wrong inputs in {name}")
         checked = {}
         for key, value in case["expect"].items():
             actual = field(record["result"], key)
@@ -144,6 +165,7 @@ def reconstruct(folder, contract):
     return {"format": contract["format"], "verdict": "PASS_SCOPED",
             "scope": "Public source exercises and harness replay on synthetic inputs only",
             "runtime": runtime(), "harness": build_id(), "contract": PLAN_DIGEST, "integrationContract": LEAP_DIGEST,
+            "decisionContract": DECISION_DIGEST,
             "sources": verify_sources(), "publishedRegressions": upstream,
             "additionalSourceControls": controls, "cases": observations, "preserved": contract["preserve"]}
 
@@ -162,9 +184,10 @@ def smoke(dest=None):
     folder = dest or ROOT / ".work" / ("smoke-" + uuid.uuid4().hex[:10])
     folder.mkdir(parents=True, mode=0o700, exist_ok=False)
     print("Evidence", folder.resolve(), flush=True)
+    packets = {}
     for case in contract["cases"]:
-        lane = case["lane"]
-        packet = run(lane, defaults(lane) | case.get("set", {}))
+        packet = run(case["lane"], inputs_for(case, packets))
+        packets[case["id"]] = packet
         save(packet, folder / case["id"])
     print("Reopening saved records and comparing file contents…", flush=True)
     actual = reconstruct(folder, contract)
@@ -184,6 +207,7 @@ def verify(folder):
     require(recorded["verdict"] == "PASS_SCOPED", "Wrong verdict.")
     same(recorded["contract"], PLAN_DIGEST, "Base contract changed.")
     same(recorded["integrationContract"], LEAP_DIGEST, "Integration contract changed.")
+    same(recorded["decisionContract"], DECISION_DIGEST, "Decision plan changed.")
     same(recorded["runtime"], runtime(), "Runtime changed.")
     same(recorded["sources"], verify_sources(), "Source evidence changed.")
     same(recorded["harness"], build_id(), "Harness changed.")

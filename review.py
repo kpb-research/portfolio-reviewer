@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from desk.catalog import LANES, defaults
+from desk.catalog import EXERCISES as LANES, STAGES, defaults
 from desk.core import ROOT, build_id, decode, pretty, read, runtime
 from desk.pins import setup, verify_sources
 from desk.runner import reopen, run, save, verify_folder
@@ -18,13 +18,14 @@ from desk.runner import reopen, run, save, verify_folder
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    install = commands.add_parser("setup", help="get the eight pinned public trees once")
+    install = commands.add_parser("setup", help="get the ten pinned public trees once")
     install.add_argument("--from", type=Path, dest="local", metavar="DIR",
                          help="instead read Git objects offline from DIR/<repo>")
     commands.add_parser("doctor", help="check runtimes, pins and published manifests")
     commands.add_parser("list", help="show lane names and authentic entry points")
     example = commands.add_parser("example", help="print editable JSON for one lane")
     example.add_argument("lane", choices=LANES)
+    example.add_argument("--after", type=Path, help="verified preceding timeline .kpb.json")
     start = commands.add_parser("serve", help="start the local reviewer index")
     start.add_argument("--port", type=int, default=8731, help="127.0.0.1 port, 0 for automatic")
     demo = commands.add_parser("run", help="execute an exercise in a fresh process")
@@ -42,7 +43,17 @@ def main():
             print(f"{key:10} {lane['title']:22} {lane['repo']}/{lane['entry']}")
         return
     if args.command == "example":
-        sys.stdout.buffer.write(pretty(defaults(args.lane)))
+        draft = defaults(args.lane)
+        if args.lane in STAGES[1:]:
+            if not args.after:
+                parser.error("Use --after with the saved preceding run.")
+            prior = reopen(read(args.after))
+            if prior["lane"] != STAGES[STAGES.index(args.lane)-1]:
+                parser.error("Use the immediately preceding stage.")
+            draft["trail"] = prior["result"]["continuation"]
+        elif args.after:
+            parser.error("This exercise does not take a previous stage.")
+        sys.stdout.buffer.write(pretty(draft))
         return
     if args.command in ("doctor", "setup"):
         print("Runtime", runtime())

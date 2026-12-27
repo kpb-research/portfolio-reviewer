@@ -2,7 +2,7 @@
 from datetime import date
 import re
 
-from .core import require
+from .core import canonical, decode, require
 
 
 def number(label, value, unit="", low=0, high=999_999_999, optional=False):
@@ -210,19 +210,130 @@ LANES = {
 }
 
 
+# The three newer editions are alternate paths within the eight exercises.
+# Only a verified prior stage supplies a timeline continuation.
+def mode(parent, title, question, intro, action, hint, fields, entry, source, limit, original):
+    return dict(parent=parent, title=title, question=question, intro=intro, action=action,
+                hint=hint, fields=fields, entry=entry, source=source, limit=limit,
+                original=original, **{k: LANES[parent][k] for k in ("repo", "manifest", "kind", "command")})
+
+
+def amount(label, value):
+    return number(label, value, "IDR", optional=True)
+
+
+MODES = {
+    "buying": mode("buyer", "Offer comparison", "Which offers still qualify?",
+        "Edit the RAM instruction and the delivery quote for used unit A. Compare A and B with a new unit, N, on least spend.",
+        "Compare offers", "A has 16 GB, B has 32 GB. Withdraw the request by adding a second sentence. Change the printed total yourself when a charge changes.",
+        dict(offer=choice("Selected offer", "A", A="A · 16 GB", B="B · 32 GB"),
+             target=choice("Proposed target", "A", A="Offer A", B="Offer B"),
+             words=text("Complete instruction", "For offer A, I need RAM at least 21 GB", 300),
+             quote=text("Exact RAM phrase", "RAM at least 21 GB"), amount=number("Proposed floor", 21, "GB", 1, 999),
+             budget=amount("Budget", 8560000), price=amount("A · item", 7950000),
+             shipping=amount("A · shipping", 31000), fees=amount("A · mandatory fees", 9000),
+             total=amount("A · printed total", 7990000), repair=amount("A · repair", 45000)),
+        "examples/buying/decisions.py",
+        "Store.review evaluates the public synthetic template with the shown changes. Quant mode, least spend, 16 GB base, B at 32 GB, no delivery tax. Inspect the editable case for other fixed evidence.",
+        "The receipt uses the public in-memory store. No signature, real seller verification or purchase authority.",
+        "Open full buyer lab"),
+    "funding": mode("applicant", "Loan worksheet", "What changes after correction?",
+        "Compare a fictional quote with a corrected fee and existing obligations. The sheet keeps the original figures and the revised evidence.",
+        "Prepare worksheet", "Costs include the reserve. Clear the corrected fee or obligations to withhold evidence. Enter zero only when confirmed.",
+        dict(principal=amount("Principal", 9720000), need=amount("Cash needed", 9450000),
+             income=amount("Monthly income", 8120000), costs=amount("Living costs + reserve", 3920000),
+             payment=amount("Monthly payment", 2150000), mode=choice("Fee treatment", "DEDUCTED",
+             DEDUCTED="Deducted", PAID_SEPARATELY="Paid separately"),
+             cash=amount("Free cash for fees", 0), evidence=choice("Quote evidence", "current",
+             current="Current", expired="Expired", mismatch="Wrong bank", estimate="Estimate"),
+             oldfee=amount("Original fee", 270080), olddebt=amount("Original obligations", 2040000),
+             fee=amount("Corrected fee", 210000), debt=amount("Corrected obligations", 2100000)),
+        "preparation/sheet.py",
+        "The public R6 worksheet compares a dated eight-month synthetic quote for Bank A, with no submission. Prepare, correct and reopen are upstream operations. Identical edits retain one version.",
+        "Signed cash margins describe the budget only. The issuer decision is outside this exercise.",
+        "Open full worksheet"),
+}
+MODES["funding"]["command"] = "python3 -B -m preparation serve"
+STAGES = ("timeline", "context", "entry", "reveal")
+
+
+def judgment(first):
+    return dict(reading=choice("Reading", "insufficient" if first else "candidate",
+                    candidate="Candidate", weak="Weak", conflict="Conflict", insufficient="Insufficient"),
+                action=choice("Action", "wait" if first else "act", wait="Wait", act="Act", **{"pass":"Pass"}, abstain="Abstain"),
+                confidence=choice("Confidence", "medium", low="Low", medium="Medium", high="High"),
+                basis=text("Observation IDs · comma separated", "F3,S3,C2" if first else "F3,S3", 60),
+                reason=text("Your reason", "Wait for the next context reading." if first else
+                            "Use the recorded size and check both frames.", 300, 8))
+
+
+def point(label, value, optional=False):
+    return number(label, value, "", 1, 999999, optional)
+
+
+def stage(key, title, question, intro, action, hint, fields):
+    if key != "timeline":
+        fields = {"trail": dict(type="link", label="Verified preceding evidence", value=""), **fields}
+    MODES[key] = mode("trading", title, question, intro, action, hint, fields,
+        "timeline.py", "Timeline reads plan, context and close in order. Each next step rebuilds and checks the prior evidence in a new process.",
+        "Logical order only. The author can know the ending. No real execution, automatic stops, advice or prediction.",
+        "Open source example")
+    MODES[key]["command"] = "python3 -I -B review.py serve --source example"
+
+
+stage("timeline", "Opening intent", "What was visible at t11?",
+      "Set a synthetic path in cents. F1–F3 use P9, P10, P11. S1–S3 use P7, P9, P11. The context index is separate.",
+      "Record intent", "C1 and C2 are known. C3 and closing data are unavailable here. Record an intent to unlock the next step.",
+      dict(label=text("Episode", "Junco-63", 32), units=number("Units", 5, "", 1, 12),
+           cap=number("Size cap", 6, "", 1, 12), risk=point("Risk per unit · ¢", 31),
+           fee=number("Fee per unit", 3, "¢", 0, 9999), c1=point("C1 · t3", 314), c2=point("C2 · t7", 318),
+           p7=point("P7 · S1", 2103), p9=point("P9 · F1 / S2", 2130),
+           p10=point("P10 · F2", 2151), p11=point("P11 · F3 / S3", 2163), **judgment(True)))
+stage("context", "New evidence", "Was C3 known at t12?",
+      "C3 describes t11 but can first enter this decision at t12. Leave it blank if the evidence has yet to arrive.",
+      "Admit context", "The original intent is fixed. No close file exists at this step.",
+      dict(c3=point("C3 · known at t12", None, True)))
+stage("entry", "Entry decision", "What would you record before reveal?",
+      "Choose your action and assess the risk budget. Only cite IDs already visible. Download the entry before moving on.",
+      "Lock entry", "A missing C3 cannot be cited. No outcome is known at entry.",
+      dict(**judgment(False), call=choice("Risk call", "within", within="Within budget", over="Over budget")))
+stage("reveal", "Outcome review", "Did the ending change the entry?",
+      "Supply the four later marks and an optional full fill. A mark alone cannot establish net P&L.",
+      "Reveal outcome", "Use late C3 only when it was absent at t12. Only an Act decision can have a fill.",
+      dict(late=point("Late C3 · t13", None, True), m13=point("Mark t13", 2172),
+           m14=point("Mark t14", 2134), m15=point("Mark t15", 2181), m16=point("Mark t16", 2197),
+           fill=point("Fill t16 · ¢", None, True)))
+
+EXERCISES = LANES | MODES
+
+
 def defaults(lane):
-    return {k: v["value"] for k, v in LANES[lane]["fields"].items()}
+    return {k: v["value"] for k, v in EXERCISES[lane]["fields"].items()}
 
 
-def validate(lane, data):
-    require(type(lane) is str and lane in LANES, "Unknown public exercise.")
-    fields = LANES[lane]["fields"]
+def validate(lane, data, *, linked=False):
+    require(type(lane) is str and lane in EXERCISES, "Unknown public exercise.")
+    fields = EXERCISES[lane]["fields"]
+    if linked:
+        fields = {k:v for k,v in fields.items() if k != "trail"}
     require(type(data) is dict and set(data) == set(fields), "Fields must match the selected exercise.")
     for key, field in fields.items():
         value = data[key]
         if value is None and field.get("optional"):
             continue
         message = f"Check {field['label']}."
+        if field["type"] == "link":
+            require(type(value) is str and 0 < len(value) < 11000, "Start with the opening intent.")
+            history = decode(value.encode())
+            require(type(history) is list and len(history) == STAGES.index(lane)
+                    and canonical(history) == value.encode(), "Wrong stage or edited history.")
+            for previous, row in zip(STAGES, history):
+                require(type(row) is dict and set(row) == {"input", "seal"}
+                        and type(row["input"]) is dict and "trail" not in row["input"]
+                        and type(row["seal"]) is str and re.fullmatch("[a-f0-9]{64}",row["seal"]),
+                        "Invalid stage evidence.")
+                validate(previous, row["input"], linked=True)
+            continue
         if field["type"] == "number":
             require(type(value) is int and field["min"] <= value <= field["max"], message)
             continue

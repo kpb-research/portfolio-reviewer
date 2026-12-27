@@ -1,0 +1,432 @@
+{
+  "cases": [
+    {
+      "id": "larch",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "A",
+        "price": 8137010,
+        "fees": 0,
+        "total": 8166720,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "ram_edit.status": "APPLIED",
+        "offers.A.minimum_ram_gb": 19,
+        "offers.A.fit": "FAIL",
+        "offers.B.minimum_ram_gb": 16,
+        "offers.A.all_in": 8166720,
+        "answer.purchase_authorized": false
+      }
+    },
+    {
+      "id": "larch-withdrawn",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "A",
+        "price": 8137010,
+        "fees": 0,
+        "total": 8166720,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB. Withdraw my request.",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "ram_edit.status": "HELD",
+        "offers.A.minimum_ram_gb": 16,
+        "offers.A.all_in": 8166720,
+        "offers.A.affordable": true,
+        "answer.selected": [
+          "A"
+        ]
+      }
+    },
+    {
+      "id": "larch-scope",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "B",
+        "price": 8137010,
+        "fees": 0,
+        "total": 8166720,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "ram_edit.status": "HELD",
+        "offers.A.minimum_ram_gb": 16,
+        "offers.A.all_in": 8166720,
+        "offers.A.affordable": true,
+        "answer.selected": [
+          "A"
+        ]
+      }
+    },
+    {
+      "id": "larch-one",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "A",
+        "price": 8137010,
+        "fees": 3280,
+        "total": 8170000,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB. Withdraw my request.",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "offers.A.all_in": 8170000,
+        "offers.A.affordable": false,
+        "answer.status": "ABSTAIN"
+      }
+    },
+    {
+      "id": "larch-blank",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "A",
+        "price": 8137010,
+        "fees": null,
+        "total": 8166720,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB. Withdraw my request.",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "offers.A.all_in": null,
+        "offers.A.affordable": null,
+        "offers.A.delivered": null
+      }
+    },
+    {
+      "id": "larch-incorrect",
+      "lane": "buying",
+      "set": {
+        "offer": "A",
+        "target": "A",
+        "price": 8137010,
+        "fees": 3280,
+        "total": 8166720,
+        "shipping": 29710,
+        "repair": 0,
+        "budget": 8169999,
+        "words": "For offer A, I require RAM at least 19 GB. Withdraw my request.",
+        "quote": "RAM at least 19 GB",
+        "amount": 19
+      },
+      "expect": {
+        "offers.A.all_in": null,
+        "offers.A.delivered": null
+      }
+    },
+    {
+      "id": "minaret-exact",
+      "lane": "funding",
+      "set": {
+        "income": 9240310,
+        "costs": 5185310,
+        "principal": 8623050,
+        "payment": 2660000,
+        "need": 8391000,
+        "oldfee": 232051,
+        "olddebt": 1395000,
+        "fee": 232050,
+        "debt": 1395000
+      },
+      "expect": {
+        "result.cash.funding_margin_idr": 0,
+        "result.cash.monthly_remaining_idr": 0,
+        "result.approval": "ABSTAIN",
+        "original.funding_margin_idr": -1,
+        "original.monthly_remaining_idr": 0,
+        "versions": 2
+      }
+    },
+    {
+      "id": "minaret-debt",
+      "lane": "funding",
+      "set": {
+        "income": 9240310,
+        "costs": 5185310,
+        "principal": 8623050,
+        "payment": 2660000,
+        "need": 8391000,
+        "oldfee": 232051,
+        "olddebt": 1395000,
+        "fee": 232050,
+        "debt": 1395037
+      },
+      "expect": {
+        "result.cash.funding_margin_idr": 0,
+        "result.cash.monthly_remaining_idr": -37,
+        "result.approval": "ABSTAIN"
+      }
+    },
+    {
+      "id": "minaret-zero",
+      "lane": "funding",
+      "set": {
+        "income": 9240310,
+        "costs": 5185310,
+        "principal": 8623050,
+        "payment": 2660000,
+        "need": 8391000,
+        "oldfee": 232051,
+        "olddebt": 1395000,
+        "fee": 232050,
+        "debt": 0
+      },
+      "expect": {
+        "result.cash.funding_margin_idr": 0,
+        "result.cash.monthly_remaining_idr": 1395000,
+        "result.approval": "ABSTAIN"
+      }
+    },
+    {
+      "id": "minaret-missing",
+      "lane": "funding",
+      "set": {
+        "income": 9240310,
+        "costs": 5185310,
+        "principal": 8623050,
+        "payment": 2660000,
+        "need": 8391000,
+        "oldfee": 232051,
+        "olddebt": 1395000,
+        "fee": 232050,
+        "debt": null
+      },
+      "expect": {
+        "result.cash.funding_margin_idr": null,
+        "result.cash.monthly_remaining_idr": null,
+        "result.approval": "ABSTAIN"
+      }
+    },
+    {
+      "id": "minaret-expired",
+      "lane": "funding",
+      "set": {
+        "income": 9240310,
+        "costs": 5185310,
+        "principal": 8623050,
+        "payment": 2660000,
+        "need": 8391000,
+        "oldfee": 232051,
+        "olddebt": 1395000,
+        "fee": 232050,
+        "debt": 1395000,
+        "evidence": "expired"
+      },
+      "expect": {
+        "result.cash.funding_margin_idr": null,
+        "result.cash.monthly_remaining_idr": null,
+        "result.approval": "ABSTAIN"
+      }
+    },
+    {
+      "id": "pebble",
+      "lane": "timeline",
+      "set": {
+        "label": "Pebble",
+        "units": 7,
+        "cap": 9,
+        "risk": 23,
+        "fee": 2,
+        "p7": 1301,
+        "p9": 1324,
+        "p10": 1361,
+        "p11": 1374,
+        "c1": 207,
+        "c2": 212
+      },
+      "expect": {
+        "intent": "wait",
+        "outcome": null,
+        "entry": null
+      }
+    },
+    {
+      "id": "pebble-c3",
+      "lane": "context",
+      "set": {
+        "c3": 216
+      },
+      "expect": {
+        "outcome": null,
+        "observations.8.known": 12
+      },
+      "after": "pebble"
+    },
+    {
+      "id": "pebble-entry",
+      "lane": "entry",
+      "set": {
+        "basis": "F3,S3,C3"
+      },
+      "expect": {
+        "entry.used": 175,
+        "entry.budget": 225,
+        "outcome.net": null,
+        "outcome.state": "UNKNOWN"
+      },
+      "after": "pebble-c3"
+    },
+    {
+      "id": "pebble-unknown",
+      "lane": "reveal",
+      "set": {
+        "m13": 1380,
+        "m14": 1348,
+        "m15": 1422,
+        "m16": 1417,
+        "fill": null
+      },
+      "expect": {
+        "outcome.net": null,
+        "outcome.state": "UNKNOWN",
+        "entry.used": 175
+      },
+      "after": "pebble-entry"
+    },
+    {
+      "id": "pebble-gain",
+      "lane": "reveal",
+      "set": {
+        "m13": 1380,
+        "m14": 1348,
+        "m15": 1422,
+        "m16": 1417,
+        "fill": 1420
+      },
+      "expect": {
+        "outcome.net": 308,
+        "outcome.state": "SIMULATED",
+        "entry.used": 175
+      },
+      "after": "pebble-entry"
+    },
+    {
+      "id": "pebble-loss",
+      "lane": "reveal",
+      "set": {
+        "m13": 1380,
+        "m14": 1348,
+        "m15": 1422,
+        "m16": 1417,
+        "fill": 1348
+      },
+      "expect": {
+        "outcome.net": -196,
+        "outcome.state": "SIMULATED",
+        "entry.used": 175
+      },
+      "after": "pebble-entry"
+    },
+    {
+      "id": "pebble-flat",
+      "lane": "reveal",
+      "set": {
+        "m13": 1380,
+        "m14": 1348,
+        "m15": 1422,
+        "m16": 1417,
+        "fill": 1376
+      },
+      "expect": {
+        "outcome.net": 0,
+        "outcome.state": "SIMULATED",
+        "entry.used": 175
+      },
+      "after": "pebble-entry"
+    }
+  ],
+  "preserve": [
+    [
+      "larch",
+      "larch-withdrawn",
+      [
+        "offers.B",
+        "offers.N",
+        "offers.A.delivered"
+      ]
+    ],
+    [
+      "larch-withdrawn",
+      "larch-scope",
+      [
+        "offers.A",
+        "offers.B",
+        "offers.N"
+      ]
+    ],
+    [
+      "minaret-exact",
+      "minaret-debt",
+      [
+        "original",
+        "result.cash.funding_margin_idr",
+        "result.cash.net_idr",
+        "result.cash.payment_idr"
+      ]
+    ],
+    [
+      "pebble-entry",
+      "pebble-unknown",
+      [
+        "entry",
+        "entrySeal",
+        "observations"
+      ]
+    ],
+    [
+      "pebble-entry",
+      "pebble-gain",
+      [
+        "entry",
+        "entrySeal",
+        "observations"
+      ]
+    ],
+    [
+      "pebble-entry",
+      "pebble-loss",
+      [
+        "entry",
+        "entrySeal",
+        "observations"
+      ]
+    ],
+    [
+      "pebble-entry",
+      "pebble-flat",
+      [
+        "entry",
+        "entrySeal",
+        "observations"
+      ]
+    ]
+  ]
+}

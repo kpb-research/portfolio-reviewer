@@ -82,7 +82,81 @@ function lock(busy) {
   get('run').replaceChildren(busy ? 'Working…' : lane.action, icon('arrow'));
 }
 
+const paths = {buyer:'buying', applicant:'funding', trading:'timeline'};
+const stages = ['timeline','context','entry','reveal'];
+const names = ['Intent', 'Context', 'Entry', 'Reveal'];
+const rootLanes = () => catalog.lanes.filter(item => !item.parent);
+const byKey = key => catalog.lanes.find(item => item.key === key);
+
+function navigation(parent) {
+  const bar = get('paths');
+  bar.replaceChildren();
+  bar.hidden = !paths[parent] && parent !== 'outcome';
+  if (bar.hidden) return;
+  const add = (target, label) => {
+    const a = make('a',label);
+    a.href = '#' + target;
+    if (target === lane.key || target === 'timeline' && stages.includes(lane.key))
+      a.setAttribute('aria-current','page');
+    a.onclick = e => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && a.hash !== '#' + lane.key) obsolete();
+    };
+    bar.append(a);
+  };
+  if (parent === 'outcome') {
+    bar.append(make('span','Try a decision'));
+    for (const [key,title] of [['buying','Compare offers'],['funding','Check cash'],['timeline','Stage a timeline']])
+      add(key,title);
+  } else {
+    add(paths[parent],byKey(paths[parent]).title);
+    add(parent, {buyer:'RAM check',applicant:'Cash check',trading:'Quick replay'}[parent]);
+  }
+  if (stages.includes(lane.key)) {
+    const steps = make('ol',undefined,'steps');
+    names.forEach((n,i) => {
+      const li = make('li',(i+1) + ' ' + n);
+      if (stages[i] === lane.key) li.setAttribute('aria-current','step');
+      steps.append(li);
+    });
+    bar.append(steps);
+  }
+}
+
+function historyPanel(values) {
+  const panel = get('prior-stage');
+  panel.hidden = !lane.fields.trail;
+  panel.replaceChildren();
+  if (panel.hidden) return;
+  const rows = JSON.parse(values.trail);
+  const first = rows[0].input;
+  panel.append(make('strong',first.label + ' · plan ' + rows[0].seal.slice(0,10)),
+    make('p','Fast F1–F3 · ' + [first.p9,first.p10,first.p11].join(' / ') +
+      '   ·   Slow S1–S3 · ' + [first.p7,first.p9,first.p11].join(' / ')),
+    make('p','C1 / C2 · ' + first.c1 + ' / ' + first.c2 +
+      (rows.length>1 ? '   ·   C3 · ' + (rows[1].input.c3 ?? 'UNKNOWN') : '')),
+    make('p','Intent · ' + first.action + '   ·   ' + first.units + ' units / cap ' + first.cap +
+      '   ·   risk ' + first.risk + '¢ + fee ' + first.fee + '¢ per unit'));
+  if (rows.length > 2)
+    panel.append(make('p','Entry · ' + rows[2].input.action + '   ·   ' + rows[2].input.call + ' budget'));
+}
+
+function advance(packet) {
+  if (!validSelection(packet)) return idle(true);
+  const {next,continuation} = packet.result;
+  const values = {trail:continuation};
+  // Never reuse the next stage of a different plan. Its saved run stays in Recent.
+  drafts.set(next,values);
+  if (latest.get(next)?.packet.inputs.trail !== continuation) latest.delete(next);
+  history.pushState(null,'','#' + next);
+  selectLane(next,values);
+  get('question').focus();
+  get('input-' + Object.keys(lane.fields)[1]).focus();
+  get('question').scrollIntoView({block:'start'});
+}
+
 function fillFields(values) {
+  historyPanel(values);
+  get('reset').hidden = !!lane.fields.trail;
   const entries = Object.entries(lane.fields);
   const ledger = lane.key === 'ledger';
   get('presets').hidden = !ledger;
@@ -95,6 +169,15 @@ function fillFields(values) {
     get('example').value = match?.[0] || 'custom';
   }
   for (const [key,spec] of entries) {
+    if (spec.type === 'link') {
+      const prior = make('input');
+      prior.type = 'hidden';
+      prior.id = 'input-' + key;
+      prior.name = key;
+      prior.value = values[key];
+      get('fields').append(prior);
+      continue;
+    }
     const trade = ledger && /^f[123]/.test(key);
     const wide = key === 'scope' || spec.type === 'text' && (spec.max >= 100 || key === 'quote');
     const label = make('label', undefined, 'field' + (wide ? ' wide' : ''));
@@ -155,21 +238,27 @@ function readFields() {
 
 function selectLane(key, values) {
   sequence++;
-  const list = catalog.lanes;
-  lane = list.find(l => l.key === key) || list[0];
+  const list = rootLanes();
+  lane = byKey(key) || list[0];
+  if (lane.fields.trail && !values?.trail && !drafts.get(key)?.trail && !latest.get(key)) {
+    lane = byKey('timeline');
+    history.replaceState(null,'','#timeline');
+  }
+  const parent = lane.parent || lane.key;
+  navigation(parent);
   document.title = lane.title + ' · KPB reviewer';
-  const i = list.indexOf(lane);
+  const i = list.indexOf(byKey(parent));
   for (const item of get('rail').children) {
-    if (item.hash === '#' + lane.key) item.setAttribute('aria-current','page');
+    if (item.hash === '#' + parent) item.setAttribute('aria-current','page');
     else item.removeAttribute('aria-current');
   }
-  get('mobile-menu').value = lane.key;
+  get('mobile-menu').value = parent;
   get('eyebrow').replaceChildren(digits(i+1),make('span','/','separator'),lane.title,
     make('span','/','separator second'),make('span',lane.kind,'category'));
   get('question').textContent = lane.question;
   get('intro').textContent = lane.intro;
   get('original').replaceChildren(lane.original,icon('outside'));
-  get('original').href = '/launch/' + lane.key;
+  get('original').href = '/launch/' + (stages.includes(lane.key) ? 'timeline' : lane.key);
   get('hint').textContent = lane.hint;
   get('limit').textContent = lane.limit;
   get('source-pin').textContent = lane.repo + ' @ ' + source(lane.repo).commit.slice(0,10);
@@ -186,7 +275,7 @@ function selectLane(key, values) {
 }
 
 function bindNavigation() {
-  catalog.lanes.forEach((l,i) => {
+  rootLanes().forEach((l,i) => {
     const a = make('a', undefined, 'demo');
     a.href = '#' + l.key;
     a.append(icon(l.key + '-icon'),make('strong',l.title),make('span',l.short));
@@ -253,8 +342,8 @@ function sources(active) {
   const contents = [
     make('p','These public Git trees were checked locally against pinned main revisions. The links below open local files unless marked GitHub.'),
   ];
-  const list = [...catalog.lanes, {repo:'portfolio-reviewer',title:'Published harness baseline',
-    source:'The unchanged lock in contracts/main.txt records the original eight revisions.',
+  const list = [...rootLanes().map(l => lane.parent === l.key ? lane : l), {repo:'portfolio-reviewer',title:'Historical harness pin',
+    source:'This historical tree stays fixed for provenance. The current integration starts from 937de4ac60. See contracts/decisions.txt for the three active changes.',
     limit:'Historical Outcome OS A · ' + catalog.historicalOutcome.commit + '. The active browser release is listed separately.'},
     {repo:'showcase', title:'Portfolio showcase',
     source:'The public case index provides context. It has no executable runner or source manifest.',
@@ -409,6 +498,7 @@ function offerVariation(packet) {
         ['tree','same','Restore the review tree'];
       break;
   }
+  if (!change) return;
   const [key,value,caption] = change;
   const button = get('variation');
   button.hidden = false;
@@ -436,6 +526,13 @@ function show({packet,binaries,raw}, reopened) {
   const title = renderFacts(packet,prior,lane.fields);
   remember(packet,raw);
   offerVariation(packet);
+  if (packet.result.next && stages.includes(packet.lane)) {
+    const go = make('button',undefined,'button primary continue');
+    go.type = 'button';
+    go.append('Next · ' + byKey(packet.result.next).title, icon('arrow'));
+    go.onclick = () => advance(packet);
+    get('result').append(go);
+  }
   const actions = make('div',undefined,'actions');
   const [file,caption] = primary[packet.lane];
   if (downloads[file]) actions.append(download(caption,file,downloads[file],packet,'button secondary'));
@@ -444,6 +541,8 @@ function show({packet,binaries,raw}, reopened) {
     const file = downloads['review.zip'] ? 'withdrawal.pdf' : 'calculation.json';
     actions.append(download(downloads['review.zip'] ? 'Source PDF' : 'Calculation JSON',file,downloads[file],packet,'button secondary'));
   }
+  if (packet.lane === 'buying')
+    actions.append(download('Editable case','case.json',downloads['case.json'],packet,'button secondary'));
   if (packet.lane === 'studio') {
     actions.append(download('Comparison JSON','comparison.json',downloads['comparison.json'],packet,'button secondary'));
   }
@@ -529,7 +628,7 @@ async function submit(reopen, file, importing = false) {
     get('result').append(make('h3',heading,'headline'),
       make('p',err.message || 'Check the local server and retry.','description'));
     const back = make('button','Return to inputs','text-button restore');
-    back.onclick = () => get('fields').querySelector('input,select').focus();
+    back.onclick = () => get('fields').querySelector('input:not([type=hidden]),select').focus();
     get('result').append(back);
     recovery();
     speak(heading + '. ' + err.message);

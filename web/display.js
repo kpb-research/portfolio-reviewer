@@ -156,7 +156,7 @@ function receipt(r) {
   };
 }
 
-function ledger({period:p,selection:s,receipt,scope}) {
+function ledger({period:p,selection:s,receipt,scope,profit_factor_display:rFactor}) {
   const title = {MATCH:'Cash reconciles',UNKNOWN:'Cash evidence incomplete',
     UNEXPLAINED:'Unexplained difference'}[p.status];
   const classification = p.flow_cents == null ? 'UNKNOWN' :
@@ -166,7 +166,8 @@ function ledger({period:p,selection:s,receipt,scope}) {
     ['Cash classification',classification],['Net external',usd(p.flow_cents)],
     ['Explained close',usd(p.explained_cents)],['Residual',usd(p.residual_cents)]];
   const selected = [[scope === 'first' ? 'F1 only · T0–T2' : 'All trades · T0–T8',usd(s.net_cents)],
-    ['Selected profit factor', s.pf ?? 'UNKNOWN']];
+    ['Selected profit factor', rFactor],
+    ['Exact ratio · gains / losses', s.pf ?? 'Undefined']];
   const basis = receipt ? 'Five packets verified · ' + receipt.packet + ' · ' + receipt.revision.slice(0,10) :
     'Calculation only. ' + p.build_limit;
   return {title, note:basis, rows:[...period,...selected]};

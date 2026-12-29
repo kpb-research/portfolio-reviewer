@@ -4,7 +4,13 @@ Change one fictional input, run a public implementation and inspect the file it 
 
 This is a local reviewer for eight public editions. It does not access private products, models, accounts or financial systems. Use synthetic data only. The eight exercises keep their own economic and workflow rules.
 
-## Run locally
+## If you opened this inside the full portfolio kit
+
+Use the kit’s top-level START_HERE.html and launch.py with its preloaded sources. Skip setup. Run standalone commands or tests only in a separate working copy. Keep the kit inventory unchanged and save downloads elsewhere.
+
+For the preloaded kit, Git commit objects were checked at assembly. Their author headers are omitted. Each run checks a fixed receipt and reconstructs the ten source trees, byte inventories and published checks from disk. A standalone setup also checks the original commit objects locally. Neither method authenticates authorship.
+
+## Run a standalone checkout without bundled sources
 
 Use a local POSIX filesystem with zlib, **Python 3.12**, **Node.js 24** on PATH as `node`, a modern browser and a writable folder. Initial setup also needs Git. No npm or Python packages are required for the app, smoke test or standard tests.
 
@@ -37,7 +43,7 @@ The default address is [http://127.0.0.1:8731](http://127.0.0.1:8731). Use the p
 Choose **Reconciliation**. All money inputs are fictional USD strings with two decimal places. Each of three long trades must be funded in sequence when opening cash is known. No fees, leverage or deposits are modeled.
 
 1. Run **Documented debit**. The trades contribute +420, −85 and +148. Cash moves from 9,327 to 9,033 despite +483 trading P&L. The −777 debit explains the −294 balance change. Download **Review ZIP** and **Source PDF**. Inside **Inspect run & files**, find the matching digest, original ledger JSON, selected packet revision and verifier output.
-2. Set **Trade window** to **F1 only** and rerun. The selection moves from 483 to 420. Profit factor becomes UNKNOWN with no selected loss. Full-period cash and profit stay fixed. The archive contains both R1 and R2, so switching scope preserves its bytes. The selected packet and portable run revisions change.
+2. The full selection shows **6.68×** with the exact **568/85** beside it. The display rounds half up to two decimal places. The saved calculation retains both values. Set **Trade window** to **F1 only** and rerun. The selection moves from 483 to 420. Profit factor becomes UNKNOWN with no selected loss. Full-period cash and profit stay fixed. The archive contains both R1 and R2, so switching scope preserves its bytes. The selected packet and portable run revisions change.
 3. Set **Cash evidence** to **Partial** and rerun. The observed W1 and profit remain. External cash and residual become UNKNOWN. The new download is calculation JSON only. Choose **No observed flow** for a complete record with zero external flow. Choose **Unexplained difference** for a −1 residual. No inferred entry closes a gap.
 4. Change W1 to `-777.19` and closing to `9032.81` under complete coverage. This new balanced debit produces its own archive. The published generator includes three views and five packets. The unchanged verifier checks linked claims in another process. The public adapter also rebuilds the ZIP. The new harness checks the chosen revision and the expected lines of the documented PDF. This is a bounded byte check, without independent document interpretation.
 
@@ -64,7 +70,7 @@ cmp review.zip rebuilt/review.zip
 | `studio` | Published model, snapshot, file and URL reopen, printable HTML. Each run starts at the source baseline with a reproducible scenario ID. | Earlier public sample. Usability is an assumption. No private successor or pricing claim. |
 | `receipt` | Original `continuation/update.py` in fresh processes with a fictional index. The linked Field Lab is a static exhibit. | Proposals only. Locator syntax and selected ID relationships are checked. No authentication, dispatch, repository lookup or live update. |
 
-**Quant remains at the exact archive release gate.** No Quant runner or reconstructed private product is included. No private Web A/B work is included. No native-host, human or independent receiver acceptance is claimed.
+This eight-lane desk includes a three-trade reconciliation. The complete portfolio kit also includes the separate KPB Quant Tear Sheet exercise. Neither distributes private source or establishes native or human acceptance.
 
 ## Try the three decision paths
 

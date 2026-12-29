@@ -32,6 +32,10 @@ jobs:
           sha256sum -c RUNTIME.sha256
           python -B review.py setup
           python -B review.py doctor
+      - name: Verify the standalone decision cases
+        run: |
+          sha256sum -c DECISIONS.sha256
+          (cd decisions && python -B -m unittest -v)
       - name: Check the committed distribution and its inventory
         run: python -B tools/release.py --zip "$RUNNER_TEMP/reviewer.zip"
       - name: Run harness tests including the smoke plan and upstream suites

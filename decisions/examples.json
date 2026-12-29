@@ -1,0 +1,224 @@
+{
+  "B": {
+    "Equipment": {
+      "currency": "USD",
+      "budget": 510,
+      "basis": "unit",
+      "minimum": 1,
+      "minimum_ram_gb": 8,
+      "other_costs": 0,
+      "comparison": "Same tested workload and storage. Fan must run quietly on arrival.",
+      "offers": [
+        {
+          "id": "Oak",
+          "model": "Vista 13",
+          "condition": "New",
+          "base": 455,
+          "fees": 5,
+          "shipping": 12,
+          "repair": 0,
+          "installed_ram_gb": 8,
+          "fit": "verified",
+          "checks": "Quiet under load",
+          "width_cm": null,
+          "usable_length_m": null
+        },
+        {
+          "id": "Ash",
+          "model": "Vista 13",
+          "condition": "Refurbished",
+          "base": 370,
+          "fees": 8,
+          "shipping": null,
+          "repair": 42,
+          "installed_ram_gb": 8,
+          "fit": "service_required",
+          "checks": "Fan service and test included",
+          "width_cm": null,
+          "usable_length_m": null
+        }
+      ]
+    },
+    "Sheet material": {
+      "currency": "USD",
+      "budget": 220,
+      "basis": "m2",
+      "minimum": 20,
+      "minimum_ram_gb": null,
+      "other_costs": 2,
+      "comparison": "One whole pack of the same flooring grade. Use only undamaged length.",
+      "offers": [
+        {
+          "id": "Sand",
+          "model": null,
+          "condition": "Warehouse",
+          "base": 154,
+          "fees": 0,
+          "shipping": 5,
+          "repair": 0,
+          "installed_ram_gb": null,
+          "fit": "verified",
+          "checks": "Grade checked",
+          "width_cm": 110,
+          "usable_length_m": 20
+        },
+        {
+          "id": "Clay",
+          "model": null,
+          "condition": "New",
+          "base": 164,
+          "fees": 5,
+          "shipping": 7,
+          "repair": 0,
+          "installed_ram_gb": null,
+          "fit": "verified",
+          "checks": "Grade checked",
+          "width_cm": 125,
+          "usable_length_m": 18
+        }
+      ]
+    }
+  },
+  "C": {
+    "Equipment loan": {
+      "currency": "USD",
+      "as_of": "2027-03-04",
+      "monthly_take_home": 3210,
+      "monthly_non_debt_costs": 2150,
+      "monthly_existing_debt": null,
+      "other_fees": 0,
+      "need": 5500,
+      "reserve": 200,
+      "minimum_monthly": 400,
+      "outside_cash": 0,
+      "quotes": [
+        {
+          "id": "Estimate",
+          "issued": "2027-01-03",
+          "valid_through": "2027-02-10",
+          "principal": 5800,
+          "months": 24,
+          "monthly_payment": 265,
+          "withheld_upfront": 65
+        },
+        {
+          "id": "March",
+          "issued": "2027-03-01",
+          "valid_through": "2027-03-14",
+          "principal": 5900,
+          "months": 24,
+          "monthly_payment": 289,
+          "withheld_upfront": 105
+        }
+      ]
+    }
+  },
+  "D": {
+    "Workshop": {
+      "currency": "USD",
+      "date": "2027-03-01",
+      "opening_cash": 2500,
+      "confirmed_spendable": 930,
+      "events": [
+        {
+          "id": "Utilities",
+          "date": "2027-03-03",
+          "amount": -150
+        },
+        {
+          "id": "Invoice",
+          "date": "2027-03-05",
+          "amount": 1350
+        },
+        {
+          "id": "Supplies",
+          "date": "2027-03-06",
+          "amount": -1150
+        },
+        {
+          "id": "Labour",
+          "date": "2027-03-09",
+          "amount": -640
+        }
+      ]
+    }
+  },
+  "E": {
+    "Long entry": {
+      "trade": "Paper-A",
+      "currency": "USD",
+      "cutoff": "2027-03-19T10:20Z",
+      "side": "long",
+      "minutes": 15,
+      "threshold": 31.5,
+      "risk_cap": 15,
+      "notional_cap": 1000,
+      "units": 30,
+      "price": 31.65,
+      "stop": 31.05,
+      "multiplier": 1,
+      "prior_exposure": 0,
+      "filled": true,
+      "close": {
+        "id": "Print",
+        "trade": "Paper-A",
+        "event_at": "2027-03-19T10:15Z",
+        "known_at": "2027-03-19T10:16Z",
+        "minutes": 15,
+        "price": 31.6
+      },
+      "locate": null,
+      "require_locate": false,
+      "basis": [
+        {
+          "id": "Print",
+          "value": 31.6
+        }
+      ],
+      "note": "The completed bar and any required locate are my basis."
+    },
+    "Short entry": {
+      "trade": "Paper-B",
+      "currency": "USD",
+      "cutoff": "2027-03-19T10:20Z",
+      "side": "short",
+      "minutes": 15,
+      "threshold": 31.5,
+      "risk_cap": 15,
+      "notional_cap": 1000,
+      "units": 20,
+      "price": 31.1,
+      "stop": 31.7,
+      "multiplier": 1,
+      "prior_exposure": 0,
+      "filled": true,
+      "close": {
+        "id": "Print",
+        "trade": "Paper-B",
+        "event_at": "2027-03-19T10:15Z",
+        "known_at": "2027-03-19T10:16Z",
+        "minutes": 15,
+        "price": 31.2
+      },
+      "locate": {
+        "id": "Desk",
+        "trade": "Paper-B",
+        "event_at": "2027-03-19T10:12Z",
+        "known_at": "2027-03-19T10:13Z",
+        "confirmed": true
+      },
+      "require_locate": true,
+      "basis": [
+        {
+          "id": "Print",
+          "value": 31.2
+        },
+        {
+          "id": "Desk",
+          "value": true
+        }
+      ],
+      "note": "The completed bar and any required locate are my basis."
+    }
+  }
+}

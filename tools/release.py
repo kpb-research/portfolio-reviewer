@@ -29,7 +29,16 @@ def package(dest):
     files = runtime_files()
     extras = {".gitignore", "README.md", "tests/test_harness.py", "tests/browser.py",
               "RUNTIME.sha256", "tools/release.py"}
-    allowed = set(files) | extras | {"RELEASE.json"}
+    # The case supplement ships alongside the unchanged desk. An unlisted file
+    # still fails the exact tracked inventory below.
+    supplement = {"decisions/" + name for name in (
+        "README.md", "cases.css", "cases.js", "checks.py", "engine.py",
+        "examples.json", "index.html", "process.py", "serve.py",
+        "test_decisions.py", "test_interface.py", "worksheets.py")}
+    require(read(ROOT / "DECISIONS.sha256") ==
+            inventory_bytes({name: sha(read(ROOT / name)) for name in supplement}),
+            "Decision case inventory differs from its release.")
+    allowed = set(files) | extras | supplement | {"RELEASE.json", "DECISIONS.sha256"}
     paths = {p.decode() for p in git("ls-files", "-z", "--", ".").split(b"\0") if p}
     # CI is tracked and required in the checkout, never shipped in the runnable ZIP.
     tracked = allowed | {".github/workflows/reproducibility.yml"}

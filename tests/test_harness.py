@@ -124,8 +124,31 @@ class Integrity(unittest.TestCase):
             with self.assertRaisesRegex(Refused, "Runtime files changed"):
                 build_id()
 
+    def test_offline_pin_receipt(self):
+        root = self.sources()
+        verified = verify_sources(root)
+        receipt = root / "verified-trees.json"
+        if (root / "objects").exists():
+            receipt.write_bytes(canonical(verified))
+            with self.assertRaises(Refused):  # two authorities at once
+                verify_sources(root)
+            shutil.rmtree(root / "objects")
+        self.assertEqual(verify_sources(root), verified)
+        receipt.write_bytes(canonical({**verified, "unexpected": {}}))
+        with self.assertRaisesRegex(Refused, "Offline pin receipt"):
+            verify_sources(root)
+        receipt.write_bytes(canonical(verified))
+        (root / "showcase" / "README.md").write_bytes(b"changed")
+        with self.assertRaisesRegex(Refused, "Source tree differs"):
+            verify_sources(root)
+
     def test_commit_swap(self):
         root = self.sources()
+        if not (root / "objects").exists():
+            (root / "verified-trees.json").unlink()
+            (root / "objects").mkdir()
+            for repo in pins():
+                (root / "objects" / repo).write_bytes(b"not the original object")
         shutil.copyfile(root/"objects"/"showcase", root/"objects"/"buyer-constraints-reviewer")
         with self.assertRaisesRegex(Refused, "Commit differs"):
             verify_sources(root)
@@ -366,6 +389,18 @@ class Ledger(unittest.TestCase):
         for override in ({"posting":"-20000.00"}, {"opening":"1.00"}, {"f3Entry":"0.00"}):
             with self.assertRaises(Refused):
                 invoke("ledger", defaults("ledger") | override)
+
+    def test_factor_with_exact_and_null_exports(self):
+        for delta, exact, display in [
+            ({}, "568/85", "6.68×"),
+            ({"scope": "first"}, None, "UNKNOWN · no closed loss"),
+            ({"f1Exit": "1.11", "scope": "first"}, "0", "0.00×"),
+        ]:
+            # Keep the ledger arithmetic even when a changed input prevents a packet.
+            result, files = invoke("ledger", defaults("ledger") | delta)
+            self.assertEqual(result["selection"]["pf"], exact)
+            self.assertEqual(result["profit_factor_display"], display)
+            self.assertEqual(decode(files["calculation.json"]), result)
 
     def test_scope_is_independent_of_cash(self):
         base = defaults("ledger") | {"f1Exit":"57.03","posting":"-778.05"}

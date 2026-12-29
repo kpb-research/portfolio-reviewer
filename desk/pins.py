@@ -131,10 +131,12 @@ def manifests(repo, folder, files):
     return {"checksumRows": checksums, "rangeHashes": ranges, "blobIds": blobs}
 
 
-def verify_one(base, repo, pin):
-    obj = read(base / "objects" / repo)
-    require(git_id("commit", obj) == pin["commit"], f"Commit differs for {repo}")
-    require(obj.startswith(f"tree {pin['tree']}\n".encode()), f"Wrong tree binding for {repo}")
+# Full setup verifies the public commit objects. The offline kit binds those
+# ten checks to the exact byte inventories without redistributing email headers.
+KIT_PROOF = "2f5f4741c1477f5360df12df7149608d03016d00dcf6a1950ef553141e94e7be"
+
+
+def verify_tree(base, repo, pin):
     folder = base / repo
     tree, files = inventory(folder)
     require(tree == pin["tree"], f"Source tree differs for {repo}. Use an intact setup.")
@@ -145,11 +147,22 @@ def verify_one(base, repo, pin):
 def verify_sources(base=SOURCES):
     expected = pins()
     require(base.is_dir() and not base.is_symlink(), "Sources unavailable. Run python3 review.py setup.")
+    names = {p.name for p in base.iterdir()}
+    if names == set(expected) | {"verified-trees.json"}:
+        raw = read(base / "verified-trees.json")
+        require(sha(raw) == KIT_PROOF, "Offline pin receipt changed.")
+        actual = {name: verify_tree(base, name, pin) for name, pin in expected.items()}
+        require(canonical(actual) == raw, "Offline inventory changed.")
+        return actual
     objects = base / "objects"
     require(objects.is_dir() and not objects.is_symlink(), "Missing source identities")
-    require({p.name for p in base.iterdir()} == set(expected) | {"objects"}
+    require(names == set(expected) | {"objects"}
             and {p.name for p in objects.iterdir()} == set(expected), "Unexpected source set")
-    return {name: verify_one(base, name, pin) for name, pin in expected.items()}
+    for repo, pin in expected.items():
+        obj = read(objects / repo)
+        require(git_id("commit", obj) == pin["commit"], f"Commit differs for {repo}")
+        require(obj.startswith(f"tree {pin['tree']}\n".encode()), f"Wrong tree binding for {repo}")
+    return {name: verify_tree(base, name, pin) for name, pin in expected.items()}
 
 
 def setup(local=None):

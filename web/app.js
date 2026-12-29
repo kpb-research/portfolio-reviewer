@@ -325,17 +325,20 @@ get('dialog').onclick = event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) get('dialog').close();
 };
 get('help').onclick = () => modal('Local setup', [
-  make('h3','Start from the extracted folder'),
+  make('h3','Run the portfolio kit'),
+  make('p','The complete kit already includes verified sources. Leave its terminal running. To restart, stop it with Ctrl+C, return to the folder containing START_HERE.html and use the command below.'),
+  make('pre','python3 -I -S -B launch.py'),
+  make('h3','Standalone desk only, without bundled sources'),
   make('p','Use Python 3.12 and Node.js 24. Git and access to the public GitHub repositories are needed for initial setup. There are no packages or API keys.'),
   make('pre','python3 review.py setup\npython3 review.py doctor\npython3 review.py serve'),
   make('p','For offline setup, replace the first command with python3 review.py setup --from /path/to/clones. Open the address printed by the server. Ctrl+C stops the demos.'),
   make('h3','Try a correction'),
   make('p','Run a fictional example, then edit one field and run again. Save run downloads the inputs, pinned source, results and actual files in one .kpb.json. Open saved run checks it against a fresh process. Keep the same runtime versions and harness.'),
   make('p','The original demos open separately and start with their own examples. Their local sessions do not inherit these inputs. The Outcome OS permission lasts one day. Save the Word file while the permission is valid.'),
-  make('h3','Check the evidence'),
+  make('h3','Check the evidence in a separate checkout'),
   make('pre','python3 review.py smoke --out evidence\npython3 review.py verify evidence'),
   make('p','Each output directory must be new. Receipt checks establish consistency, not authorship. Use fictional values only. No deployment, native host, live model, trading or credit approval is involved.'),
-  make('p','Quant remains at its archive release gate. No runnable edition is included.'),
+  make('p','Reconciliation uses three trades. In the portfolio kit, open KPB Quant Tear Sheet from Start Here for fills and daily equity.'),
 ]);
 
 function sources(active) {
@@ -347,7 +350,7 @@ function sources(active) {
     limit:'Historical Outcome OS A · ' + catalog.historicalOutcome.commit + '. The active browser release is listed separately.'},
     {repo:'showcase', title:'Portfolio showcase',
     source:'The public case index provides context. It has no executable runner or source manifest.',
-    limit:'Quant is gated. Private web successors and source archives are outside this index.'}];
+    limit:'This desk uses historical source pins. The portfolio kit lists separate current editions.'}];
   for (const item of list.sort((a,b) => Number(b.key===active) - Number(a.key===active))) {
     const pin = source(item.repo);
     const details = make('details');

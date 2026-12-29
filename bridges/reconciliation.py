@@ -12,6 +12,17 @@ import replay
 import verify as v
 
 
+def factor_display(totals):
+    """Keep upstream exact values. Round nonnegative ratios once, half-up."""
+    if not totals["count"]:
+        return "Not available · no closed trades"
+    gain, loss = totals["positive_cents"], totals["absolute_negative_cents"]
+    if not loss:
+        return "UNKNOWN · no closed loss"
+    rounded = (200 * gain + loss) // (2 * loss)
+    return f"{rounded // 100}.{rounded % 100:02d}×"
+
+
 def reconcile(x):
     rows = [{"id": f"F{i}", **{k.lower(): x[f"f{i}{k}"] for k in ("Units", "Entry", "Exit")}}
             for i in range(1, 4)]
@@ -21,7 +32,8 @@ def reconcile(x):
     result = ledger.compute(data)
     narrow = x["scope"] == "first"
     selection = ledger.totals([t["net_cents"] for t in result["trades"][:1 if narrow else 3]])
-    output = dict(period=result, scope=x["scope"], selection=selection, receipt=None)
+    output = dict(period=result, scope=x["scope"], selection=selection, receipt=None,
+                  profit_factor_display=factor_display(selection))
     if result["build_limit"] is None:
         raw = package.build(data)
         pin = v.sha(raw)
